@@ -288,6 +288,11 @@
                             passes each stream through Jellyfin's ffmpeg first (video is copied, so it costs little CPU).
                             After changing it, run <b>Refresh Guide Data</b> so Jellyfin picks up the new stream links.
                         </div>
+                        <label class="emby-checkbox-label"><input id="RefreshJellyfinGuide" type="checkbox" is="emby-checkbox" /><span>Refresh Jellyfin's guide after each plugin refresh (recommended)</span></label>
+                        <div class="fieldDescription">
+                            Clears Jellyfin's saved copy of the guide and runs its <b>Refresh Guide</b> task when the plugin finishes, so
+                            new channels and programmes show up straight away. With this on you do not need your own schedule for it.
+                        </div>
                         <div class="inputContainer">
                             <label class="inputLabel inputLabelUnfocused" for="ServerBaseUrl">Server URL override (optional)</label>
                             <input id="ServerBaseUrl" is="emby-input" type="text" placeholder="http://127.0.0.1:8096" />
@@ -570,7 +575,7 @@
             var sourceFields = ['KnownRegions', 'BootUrl', 'BootParameters', 'ChannelsUrl', 'GuideChannelsUrl', 'CategoriesUrl', 'StreamTemplate', 'UserAgent'];
             var textFields = ['Regions', 'ServerBaseUrl', 'GroupBy', 'ExcludeGroups', 'ExcludeChannels', 'CategoryRules'].concat(sourceFields);
             var numFields = { ChannelNumberStart: 0, GuideHours: 24, FailureThreshold: 2, CheckConcurrency: 4 };
-            var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions', 'RemuxStreams'];
+            var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions', 'RemuxStreams', 'RefreshJellyfinGuide'];
 
             function loadConfig() {
                 Dashboard.showLoadingMsg();

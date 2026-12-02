@@ -76,6 +76,11 @@ Jellyfin plays it, which stops playback freezing at Pluto's ad breaks (see
 [How it works](how-it-works.md#playing-a-channel)). Turning it on or off changes every stream link, so run
 **Refresh Guide Data** afterwards; Jellyfin then replaces its channel list.
 
+**Refresh Jellyfin's guide after each plugin refresh** (on by default) deletes Jellyfin's saved copy of the Pluto
+guide and starts Jellyfin's *Refresh Guide* task whenever the plugin finishes a refresh. Jellyfin otherwise reuses a
+downloaded guide for up to an hour, so new programmes could take a while to appear. With this on you do not need a
+schedule of your own for Refresh Guide Data.
+
 ## Log tab
 
 The last run's summary (counts, category result, region errors), the most common failure reasons, and raw

@@ -57,6 +57,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public bool RemuxStreams { get; set; } = true;
 
+    /// <summary>After each plugin refresh, clear Jellyfin's saved guide and run its Refresh Guide task.</summary>
+    public bool RefreshJellyfinGuide { get; set; } = true;
+
     /// <summary>0 keeps Pluto's own channel numbers; otherwise numbering starts here.</summary>
     public int ChannelNumberStart { get; set; }
 

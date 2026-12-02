@@ -39,6 +39,10 @@ A refresh runs as a Jellyfin scheduled task (startup, every 6 hours, or the butt
 6. **Health checks** on the included channels (below).
 7. **Results** are stored, and the playlist and guide are rebuilt from the included, non-hidden channels the next
    time Jellyfin asks for them.
+8. **Jellyfin's guide.** Unless turned off, the plugin deletes Jellyfin's saved copy of its XMLTV guide (Jellyfin
+   keeps one per guide provider for up to an hour, whatever the URL) and starts Jellyfin's *Refresh Guide* task, so
+   the new channels and programmes appear straight away. The URLs never change: Jellyfin derives channel ids from
+   the tuner URL, so changing it would duplicate every channel.
 
 ## Playing a channel
 

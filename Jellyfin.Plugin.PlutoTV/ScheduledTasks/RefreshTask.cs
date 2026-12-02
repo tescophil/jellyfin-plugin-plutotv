@@ -7,10 +7,12 @@ namespace Jellyfin.Plugin.PlutoTV.ScheduledTasks;
 public class RefreshTask : IScheduledTask
 {
     private readonly PlutoService _service;
+    private readonly GuideRefresher _guide;
 
-    public RefreshTask(PlutoService service)
+    public RefreshTask(PlutoService service, GuideRefresher guide)
     {
         _service = service;
+        _guide = guide;
     }
 
     public string Name => "Refresh Pluto TV channels and check streams";
@@ -22,8 +24,14 @@ public class RefreshTask : IScheduledTask
 
     public string Category => "Live TV";
 
-    public Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken) =>
-        _service.RefreshAsync(true, progress, cancellationToken);
+    public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
+    {
+        await _service.RefreshAsync(true, progress, cancellationToken).ConfigureAwait(false);
+        if (Plugin.Instance!.Configuration.RefreshJellyfinGuide)
+        {
+            _guide.Run();
+        }
+    }
 
     public IEnumerable<TaskTriggerInfo> GetDefaultTriggers()
     {

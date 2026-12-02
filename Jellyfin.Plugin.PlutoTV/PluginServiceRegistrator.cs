@@ -15,5 +15,6 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<PlaylistBuilder>();
         serviceCollection.AddSingleton<PlutoService>();
         serviceCollection.AddSingleton<StreamRemuxer>();
+        serviceCollection.AddSingleton<GuideRefresher>();
     }
 }
