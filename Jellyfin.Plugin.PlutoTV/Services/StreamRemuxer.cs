@@ -13,15 +13,22 @@ namespace Jellyfin.Plugin.PlutoTV.Services;
 /// segments hours long or stops producing frames, and clients freeze on the title card. Reading the stream
 /// here without <c>-copyts</c> lets ffmpeg smooth every jump, so Jellyfin only ever sees steadily rising
 /// timestamps. Video is copied (no CPU cost); audio is re-encoded so it can be stretched over the gaps.
+/// <para>
+/// ffmpeg does not read Pluto's playlist itself: Pluto's ad clips use different track ids, which ffmpeg treats as
+/// new streams its output never follows, so output stops at the first ad. <see cref="HlsFeeder"/> follows the
+/// playlist instead and feeds ffmpeg one MPEG-TS stream with fixed track ids (see <see cref="TsRemapper"/>).
+/// </para>
 /// </remarks>
 public class StreamRemuxer
 {
     private readonly IMediaEncoder _encoder;
+    private readonly IHttpClientFactory _httpFactory;
     private readonly ILogger<StreamRemuxer> _logger;
 
-    public StreamRemuxer(IMediaEncoder encoder, ILogger<StreamRemuxer> logger)
+    public StreamRemuxer(IMediaEncoder encoder, IHttpClientFactory httpFactory, ILogger<StreamRemuxer> logger)
     {
         _encoder = encoder;
+        _httpFactory = httpFactory;
         _logger = logger;
     }
 
@@ -34,21 +41,17 @@ public class StreamRemuxer
     public bool Available => !string.IsNullOrWhiteSpace(_encoder.EncoderPath);
 
     /// <summary>The ffmpeg arguments, kept separate so they can be read and tested on their own.</summary>
-    /// <param name="url">The Pluto stream (master playlist) URL.</param>
-    /// <param name="userAgent">User-Agent for Pluto's servers.</param>
     /// <param name="offsetSeconds">Added to every output timestamp, so a restarted ffmpeg carries on where the last one stopped.</param>
-    public static IReadOnlyList<string> BuildArguments(string url, string userAgent, double offsetSeconds = 0)
+    public static IReadOnlyList<string> BuildArguments(double offsetSeconds = 0)
     {
         var args = new List<string>
         {
-            "-hide_banner", "-nostdin", "-nostats", "-loglevel", "warning",
-            "-user_agent", userAgent,
-            "-rw_timeout", "15000000",
+            "-hide_banner", "-nostats", "-loglevel", "warning",
+            // Input: the decrypted, remapped segments HlsFeeder writes to stdin.
+            "-f", "mpegts",
             "-fflags", "+genpts+discardcorrupt",
-            "-i", url,
-            // ffmpeg's own pick: the highest-resolution variant and one audio track. Drop Pluto's ID3/SCTE data
-            // tracks and subtitles.
-            "-dn", "-sn",
+            "-i", "pipe:0",
+            "-map", "0:v:0", "-map", "0:a:0?",
             "-c:v", "copy",
             "-c:a", "aac", "-b:a", "192k", "-af", "aresample=async=1",
             // Treat any timestamp jump over a second as a join to smooth out, not as real time passing.
@@ -89,6 +92,7 @@ public class StreamRemuxer
                 return;
             }
 
+            var runStarted = Environment.TickCount64;
             var (sent, exitCode, errors) = await RunOnceAsync(url, userAgent, offset, output, label, ct).ConfigureAwait(false);
             if (ct.IsCancellationRequested)
             {
@@ -111,7 +115,18 @@ public class StreamRemuxer
                 break;
             }
 
-            await Task.Delay(TimeSpan.FromSeconds(Math.Min(quickFailures, 3)), ct).ConfigureAwait(false);
+            // Never send video faster than real time overall: if this run sent more than it lasted (a playlist that
+            // ended and is replayed from its start, for instance), wait out the difference.
+            var ahead = sent - ((Environment.TickCount64 - runStarted) / 1000.0);
+            var wait = Math.Max(Math.Min(quickFailures, 3), Math.Min(ahead, 30));
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(Math.Max(0, wait)), ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
         }
 
         _logger.LogInformation("Pluto stream stopped for {Channel}", label);
@@ -124,12 +139,13 @@ public class StreamRemuxer
         var psi = new ProcessStartInfo
         {
             FileName = _encoder.EncoderPath,
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true
         };
-        foreach (var arg in BuildArguments(url, userAgent, offset))
+        foreach (var arg in BuildArguments(offset))
         {
             psi.ArgumentList.Add(arg);
         }
@@ -138,6 +154,37 @@ public class StreamRemuxer
         proc.Start();
         _logger.LogInformation(
             "Pluto stream started for {Channel} (ffmpeg pid {Pid}, offset {Offset:0.0}s)", label, proc.Id, offset);
+
+        // Follow Pluto's playlist and feed the segments to ffmpeg. When the playlist ends or fails, ffmpeg's input
+        // closes, it finishes and exits, and the caller starts over on a fresh session.
+        using var feedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var feeder = new HlsFeeder(_httpFactory.CreateClient(MediaBrowser.Common.Net.NamedClient.Default), _logger, label);
+        var feed = Task.Run(async () =>
+        {
+            var stdin = proc.StandardInput.BaseStream;
+            try
+            {
+                await feeder.RunAsync(url, stdin, feedCts.Token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
+            {
+                // ffmpeg went away or the viewer stopped watching.
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Pluto stream {Channel}: reading the playlist failed", label);
+            }
+            finally
+            {
+                try
+                {
+                    stdin.Close();
+                }
+                catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+                {
+                }
+            }
+        });
 
         var tracker = new TsPtsTracker();
         var errors = new System.Text.StringBuilder();
@@ -240,6 +287,8 @@ public class StreamRemuxer
             await proc.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
         }
 
+        await feedCts.CancelAsync().ConfigureAwait(false);
+        await feed.ConfigureAwait(false);
         await watchdog.ConfigureAwait(false);
         await stderr.ConfigureAwait(false);
         if (Volatile.Read(ref stalled))

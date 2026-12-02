@@ -54,8 +54,10 @@ Pluto TV builds each live channel by stitching programmes, ads and filler togeth
 (often backwards) at every join. Jellyfin remuxes live TV keeping the original timestamps, so played directly those
 jumps freeze playback on the title card, or give a few seconds of choppy video before it stops.
 
-So each channel link points at the plugin instead. When you tune in, the plugin runs Jellyfin's own bundled FFmpeg
-on the Pluto stream, decrypts its AES-encrypted segments, and rewrites the timestamps so they increase steadily.
+So each channel link points at the plugin instead. When you tune in, the plugin follows the Pluto stream itself,
+decrypts its AES-encrypted segments, gives programmes and ads the same track ids (Pluto's ads use different ones,
+which would otherwise stop playback at the first ad break), and passes the result through Jellyfin's own bundled
+FFmpeg, which rewrites the timestamps so they increase steadily.
 Jellyfin receives one continuous MPEG-TS feed and never sees Pluto's timestamp resets. Video is copied as it is and
 only the audio is re-encoded, so CPU use is light, and FFmpeg stops as soon as Jellyfin stops reading.
 
