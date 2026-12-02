@@ -56,15 +56,27 @@ When a client tunes in, Jellyfin requests that address. The plugin opens (or reu
 region and builds the real stream address with a fresh token. Because the token is created at play time, links
 never go stale the way a static M3U file does.
 
-The plugin then follows that stream's playlist itself: it downloads each new segment, decrypts it (programmes
-and ads use different AES keys) and renames its video and audio tracks to fixed ids, because Pluto's ad clips use
-different track ids and ffmpeg stops following a stream whose ids change. The segments go into Jellyfin's own
-ffmpeg, which sends Jellyfin the result as one continuous MPEG-TS feed. Pluto stitches programmes, ads and filler together, and the timestamps jump (often backwards) at each join.
-Jellyfin remuxes live TV keeping the original timestamps, so without this step those jumps reach its output and
-playback freezes on the title card after the first join. ffmpeg smooths every jump here, so Jellyfin only sees
-steadily rising timestamps. Video is copied as it is; only the audio is re-encoded, so the CPU cost is small. The
-ffmpeg process stops as soon as Jellyfin stops reading. If the playlist ends or nothing arrives for 15 seconds, the
-plugin starts again on a fresh Pluto session, continuing the timestamps from the last frame it sent.
+The plugin then follows that stream's playlist itself (`HlsFeeder`). For each new segment it:
+
+1. downloads and decrypts it (programmes, bumpers and every ad use their own AES keys);
+2. renames its video and audio tracks to fixed ids, because Pluto's ad clips use different track ids and ffmpeg
+   stops following a stream whose ids change (`TsRemapper`);
+3. rewrites its timestamps. Every piece Pluto stitches in has its own clock, so at each join (marked in the
+   playlist by `#EXT-X-DISCONTINUITY`, or seen as a jump) sound and picture are re-anchored together so the new
+   piece starts exactly where the previous one ended;
+4. fills missing sound with silent AAC frames. Bumpers and some ads have no audio track, and a long stretch of
+   video with no audio makes Jellyfin's side stall waiting for sound.
+
+The result goes into Jellyfin's own ffmpeg, which re-encodes the audio and sends Jellyfin one continuous MPEG-TS
+feed (`StreamRemuxer`). The picture is copied as it is, unless **Video when repackaging** is set to 720p or
+1080p. Then every piece is scaled into that one fixed size at 30 fps and encoded with Jellyfin's configured hardware
+encoder, or x264 if there is none or it fails. That avoids the picture-size switches between 1080p programmes and
+720p ads, which can jam a hardware encoder when Jellyfin transcodes. The ffmpeg process stops as soon as Jellyfin
+stops reading. If the playlist ends or nothing arrives for 15 seconds, the plugin starts again on a fresh Pluto
+session, continuing the timestamps from the last frame it sent.
+
+Leave **Read input at native frame rate** and **Ignore DTS** off on the M3U tuner: the plugin already paces the
+feed and cleans its timestamps, and with them on Jellyfin's ffmpeg can freeze at ad breaks.
 
 With **Repackage streams** turned off on the *Live TV setup* tab, entries use
 `/PlutoTV/stream/<region>/<channelId>.m3u8` instead, which answers with an HTTP redirect to Pluto's own HLS stream.

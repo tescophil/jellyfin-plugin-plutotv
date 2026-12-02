@@ -21,8 +21,12 @@ file which you then import into Jellyfin by hand. Everything happens inside Jell
 - **Fetches channels and guide data itself** - no Docker container, no files to import.
 - **Stream links that never expire.** The playlist points back at the plugin, which opens a fresh Pluto session
   and fetches the real stream each time you tune in.
-- **Smooth playback.** Pluto's streams jump in time at every ad break, which makes Jellyfin freeze. The plugin
-  repackages each stream into one continuous feed before Jellyfin sees it ([details below](#smooth-playback)).
+- **Smooth playback through ad breaks.** Pluto stitches programmes, ads and bumpers together in a way that makes
+  Jellyfin freeze. The plugin repackages each stream into one steady feed before Jellyfin sees it, with three video
+  modes to suit your server ([details below](#smooth-playback)):
+  - **Copy as it is** (default): the picture passes through untouched, almost no CPU.
+  - **Re-encode everything to 720p**: one fixed picture size for every channel, moderate CPU.
+  - **Re-encode everything to 1080p**: the same at full HD, the most CPU.
 - **Health checks.** A scheduled task (at startup and every 6 hours) downloads and decrypts the start of each
   channel's newest video segment and confirms a real video stream is flowing. Channels that keep failing are hidden
   and re-checked every run, so they come back on their own when they start working.
@@ -50,38 +54,59 @@ Each channel is in one of these states:
 
 ## Smooth playback
 
-Pluto TV builds each live channel by stitching programmes, ads and filler together, and the video timestamps jump
-(often backwards) at every join. Jellyfin remuxes live TV keeping the original timestamps, so played directly those
-jumps freeze playback on the title card, or give a few seconds of choppy video before it stops.
+### Why repackaging is needed
+
+A Pluto TV channel is not one continuous recording. Pluto stitches it together live from separate pieces:
+programme chunks, ad clips, "back soon" cards and station bumpers. Jellyfin expects a live channel to behave like
+a broadcast, and several things about those joins break it:
+
+- **The clock resets at every join.** Each piece carries its own timestamps, so time jumps (often backwards) at
+  every ad break. Jellyfin keeps the original timestamps, so playback freezes on the title card or stutters and stops.
+- **Every ad is packaged differently.** Ads use their own encryption keys and their own track ids, which FFmpeg treats
+  as brand-new streams it never follows, so playback stopped at the first ad.
+- **Some pieces have no sound at all.** Bumpers and some ads carry pictures only. A long stretch of picture with no
+  sound makes Jellyfin wait for audio and stall.
+- **The picture size changes.** Programmes and bumpers are often 1080p and ads often 720p. Players cope with that,
+  but when Jellyfin has to transcode for a device, some hardware encoders (a Raspberry Pi's, for one) jam at the switch.
 
 So each channel link points at the plugin instead. When you tune in, the plugin follows the Pluto stream itself,
-decrypts its AES-encrypted segments, gives programmes and ads the same track ids (Pluto's ads use different ones,
-which would otherwise stop playback at the first ad break), and passes the result through Jellyfin's own bundled
-FFmpeg, which rewrites the timestamps so they increase steadily.
-Jellyfin receives one continuous MPEG-TS feed and never sees Pluto's timestamp resets. Video is copied as it is and
-only the audio is re-encoded, so CPU use is light, and FFmpeg stops as soon as Jellyfin stops reading.
+decrypts every piece, gives programmes and ads the same track ids, rewrites the timestamps so each piece carries on
+exactly where the last one ended (keeping sound and picture in sync), and fills any missing sound with silence.
+The result goes through Jellyfin's own bundled FFmpeg, and Jellyfin receives one continuous MPEG-TS feed. FFmpeg
+stops as soon as Jellyfin stops reading, and if Pluto's stream stalls the plugin restarts it on a fresh session
+without breaking the feed.
 
 This is the **Repackage streams for smooth playback** option on the *Live TV setup* tab. It is on by default;
 turning it off sends Jellyfin straight to Pluto's stream as before. After changing it, run **Refresh Guide Data** so
 Jellyfin picks up the new links. More in [How it works](docs/how-it-works.md#playing-a-channel).
 
-### Video: copy or re-encode
+### The three video modes
 
-Pluto switches picture size between programmes (often 1080p) and ads (often 720p). Players that get the stream
-as it is cope with that. But when Jellyfin has to transcode for a device, some hardware encoders, such as a
-Raspberry Pi's, freeze at the switch. The **Video when repackaging** setting on the *Live TV setup* tab has three
-choices:
+The **Video when repackaging** setting on the *Live TV setup* tab decides what happens to the picture:
 
-| Choice | What it does | Cost |
-| --- | --- | --- |
-| **Copy as it is** (default) | Passes the picture through untouched | Almost no CPU |
-| **Re-encode everything to 720p** | Scales every piece into one fixed 1280×720, 30 fps picture | Moderate |
-| **Re-encode everything to 1080p** | The same at 1920×1080 | Highest |
+| Mode | What it does | CPU cost | When to use it |
+| --- | --- | --- | --- |
+| **Copy as it is** (default) | Passes the picture through untouched; only the sound is re-encoded | Almost none | Most setups. Your players handle Pluto's size changes themselves |
+| **Re-encode everything to 720p** | Scales every piece into one fixed 1280×720 picture at 30 fps | Moderate | Playback freezes at ad breaks while Jellyfin is transcoding, or a low-powered server |
+| **Re-encode everything to 1080p** | The same at 1920×1080 | Highest | As above, on a server with power to spare |
 
-Re-encoding uses the hardware encoder set under *Dashboard > Playback > Transcoding* (VAAPI, Intel QSV, NVENC,
-V4L2 on a Raspberry Pi, Rockchip, VideoToolbox or AMF) and falls back to software (x264) automatically if there is
-none or it fails to start. Software encoding needs a reasonably powerful CPU: an Intel N100 handles it, a Raspberry
-Pi will struggle, especially at 1080p. Use it only if streams freeze at ad breaks while Jellyfin is transcoding.
+The re-encode modes use the hardware encoder set under *Dashboard > Playback > Transcoding* (Intel QSV or VAAPI,
+NVENC, V4L2 on a Raspberry Pi, Rockchip, VideoToolbox or AMF). They fall back to software (x264) automatically if
+there is none or it fails to start. With a hardware encoder the cost is small; an Intel N100 with Quick Sync handles
+it easily. In software it needs a reasonably powerful CPU, and a Raspberry Pi will struggle, especially at 1080p.
+Changes apply to streams started after you save.
+
+### Tuner settings
+
+On Jellyfin's M3U tuner for Pluto (*Dashboard > Live TV > Tuner Devices*), leave **Read input at native frame
+rate** and **Ignore DTS** unticked. The plugin already sends the stream at real-time speed with clean timestamps,
+and with those options on Jellyfin's own FFmpeg can freeze at ad breaks. Channels also start faster without them.
+
+### Ads you may not see
+
+Pluto only fills some ad slots for web-type sessions like the plugin's. Where it has no ad, it shows its own looping
+bumper or "back soon" card instead, so you may see those in Jellyfin where the official app shows ads. That is
+Pluto's choice, not a fault.
 
 ## Requirements
 
