@@ -51,6 +51,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Optional base URL Jellyfin should use to reach this plugin, e.g. http://127.0.0.1:8096.</summary>
     public string ServerBaseUrl { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Repackage each stream with ffmpeg into one continuous MPEG-TS feed before Jellyfin sees it. Smooths the
+    /// timestamp jumps at Pluto's ad and programme joins, which otherwise freeze playback.
+    /// </summary>
+    public bool RemuxStreams { get; set; } = true;
+
     /// <summary>0 keeps Pluto's own channel numbers; otherwise numbering starts here.</summary>
     public int ChannelNumberStart { get; set; }
 

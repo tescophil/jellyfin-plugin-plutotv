@@ -20,7 +20,9 @@ file which you then import into Jellyfin by hand. Everything happens inside Jell
 
 - **Fetches channels and guide data itself** - no Docker container, no files to import.
 - **Stream links that never expire.** The playlist points back at the plugin, which opens a fresh Pluto session
-  and redirects to the real stream each time you tune in.
+  and fetches the real stream each time you tune in.
+- **Smooth playback.** Pluto's streams jump in time at every ad break, which freezes Jellyfin. The plugin
+  repackages each stream with Jellyfin's own ffmpeg so Jellyfin gets one continuous feed.
 - **Health checks.** A scheduled task (at startup and every 6 hours) downloads and decrypts the start of each
   channel's newest video segment and confirms a real video stream is flowing. Channels that keep failing are hidden
   and re-checked every run, so they come back on their own when they start working.

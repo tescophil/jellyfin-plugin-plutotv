@@ -27,6 +27,7 @@ public class PlutoController : ControllerBase
     private readonly PlutoClient _client;
     private readonly ChannelStore _store;
     private readonly PlaylistBuilder _builder;
+    private readonly StreamRemuxer _remuxer;
     private readonly IServerConfigurationManager _serverConfig;
     private readonly ITaskManager _taskManager;
     private readonly ILogger<PlutoController> _logger;
@@ -36,6 +37,7 @@ public class PlutoController : ControllerBase
         PlutoClient client,
         ChannelStore store,
         PlaylistBuilder builder,
+        StreamRemuxer remuxer,
         IServerConfigurationManager serverConfig,
         ITaskManager taskManager,
         ILogger<PlutoController> logger)
@@ -44,6 +46,7 @@ public class PlutoController : ControllerBase
         _client = client;
         _store = store;
         _builder = builder;
+        _remuxer = remuxer;
         _serverConfig = serverConfig;
         _taskManager = taskManager;
         _logger = logger;
@@ -138,6 +141,57 @@ public class PlutoController : ControllerBase
             _logger.LogWarning(ex, "Could not open Pluto session for stream request");
             return StatusCode(StatusCodes.Status502BadGateway);
         }
+    }
+
+    /// <summary>
+    /// Playlist entries point here when "repackage streams" is on: the Pluto stream, remuxed by ffmpeg into one
+    /// continuous MPEG-TS feed with smooth timestamps (see <see cref="StreamRemuxer"/>).
+    /// </summary>
+    [HttpGet("live/{region}/{channelId}.ts")]
+    [AllowAnonymous]
+    public async Task Live(string region, string channelId, [FromQuery] string? key)
+    {
+        var ct = HttpContext.RequestAborted;
+        if (!KeyOk(key))
+        {
+            Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
+        var spec = ChannelStore.AllRegions(Cfg)
+            .FirstOrDefault(r => string.Equals(r.Code, region, StringComparison.OrdinalIgnoreCase));
+        if (spec == null)
+        {
+            Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        if (!_remuxer.Available)
+        {
+            _logger.LogWarning("Jellyfin's ffmpeg was not found; sending the Pluto stream without repackaging");
+            Response.Redirect($"{BaseUrl()}/PlutoTV/stream/{Uri.EscapeDataString(region)}/{Uri.EscapeDataString(channelId)}.m3u8?key={Uri.EscapeDataString(key!)}");
+            return;
+        }
+
+        string url;
+        try
+        {
+            var session = await _client.GetSessionAsync(spec, Cfg.ClientId, false, ct).ConfigureAwait(false);
+            url = _client.BuildStreamUrl(session, channelId);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
+        {
+            _logger.LogWarning(ex, "Could not open Pluto session for stream request");
+            Response.StatusCode = StatusCodes.Status502BadGateway;
+            return;
+        }
+
+        var name = _store.GetChannels().FirstOrDefault(c => c.PlutoId == channelId && c.Region == spec.Code)?.Name ?? channelId;
+        Response.StatusCode = StatusCodes.Status200OK;
+        Response.ContentType = "video/mp2t";
+        Response.Headers.CacheControl = "no-store";
+        await Response.StartAsync(ct).ConfigureAwait(false);
+        await _remuxer.CopyToAsync(url, PlutoClient.UserAgent, Response.Body, name, ct).ConfigureAwait(false);
     }
 
     // ---- admin endpoints (settings page) ----

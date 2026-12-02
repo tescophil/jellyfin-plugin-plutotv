@@ -71,6 +71,11 @@ same kind of data as before.
 Shows the playlist and guide URLs, the **Add to Live TV** button, and a **Server URL override**. The URLs contain a
 secret access key; see [How it works](how-it-works.md#security).
 
+**Repackage streams for smooth playback** (on by default) passes each stream through Jellyfin's ffmpeg before
+Jellyfin plays it, which stops playback freezing at Pluto's ad breaks (see
+[How it works](how-it-works.md#playing-a-channel)). Turning it on or off changes every stream link, so run
+**Refresh Guide Data** afterwards; Jellyfin then replaces its channel list.
+
 ## Log tab
 
 The last run's summary (counts, category result, region errors), the most common failure reasons, and raw
