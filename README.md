@@ -21,8 +21,8 @@ file which you then import into Jellyfin by hand. Everything happens inside Jell
 - **Fetches channels and guide data itself** - no Docker container, no files to import.
 - **Stream links that never expire.** The playlist points back at the plugin, which opens a fresh Pluto session
   and fetches the real stream each time you tune in.
-- **Smooth playback.** Pluto's streams jump in time at every ad break, which freezes Jellyfin. The plugin
-  repackages each stream with Jellyfin's own ffmpeg so Jellyfin gets one continuous feed.
+- **Smooth playback.** Pluto's streams jump in time at every ad break, which makes Jellyfin freeze. The plugin
+  repackages each stream into one continuous feed before Jellyfin sees it ([details below](#smooth-playback)).
 - **Health checks.** A scheduled task (at startup and every 6 hours) downloads and decrypts the start of each
   channel's newest video segment and confirms a real video stream is flowing. Channels that keep failing are hidden
   and re-checked every run, so they come back on their own when they start working.
@@ -47,6 +47,21 @@ Each channel is in one of these states:
 | **Hidden** | Ticked, but failing its stream check, so left out of Jellyfin until it works again |
 | **Available** | Not ticked. Pluto lists it, but it is not checked or sent to Jellyfin |
 | Pending check / Failing | Short-lived states: ticked but not checked yet, or failed once but not often enough to hide |
+
+## Smooth playback
+
+Pluto TV builds each live channel by stitching programmes, ads and filler together, and the video timestamps jump
+(often backwards) at every join. Jellyfin remuxes live TV keeping the original timestamps, so played directly those
+jumps freeze playback on the title card, or give a few seconds of choppy video before it stops.
+
+So each channel link points at the plugin instead. When you tune in, the plugin runs Jellyfin's own bundled FFmpeg
+on the Pluto stream, decrypts its AES-encrypted segments, and rewrites the timestamps so they increase steadily.
+Jellyfin receives one continuous MPEG-TS feed and never sees Pluto's timestamp resets. Video is copied as it is and
+only the audio is re-encoded, so CPU use is light, and FFmpeg stops as soon as Jellyfin stops reading.
+
+This is the **Repackage streams for smooth playback** option on the *Live TV setup* tab. It is on by default;
+turning it off sends Jellyfin straight to Pluto's stream as before. After changing it, run **Refresh Guide Data** so
+Jellyfin picks up the new links. More in [How it works](docs/how-it-works.md#playing-a-channel).
 
 ## Requirements
 
