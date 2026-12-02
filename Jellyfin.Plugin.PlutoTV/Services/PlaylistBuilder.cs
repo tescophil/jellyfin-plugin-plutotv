@@ -21,7 +21,7 @@ public class PlaylistBuilder
 
     public string BuildM3u(string baseUrl, PluginConfiguration cfg, string? region)
     {
-        var guideUrl = $"{baseUrl}/PlutoTV/guide.xml?key={Uri.EscapeDataString(cfg.AccessKey)}&v={IconGenerator.Version}"
+        var guideUrl = $"{baseUrl}/PlutoTV/guide.xml?key={Uri.EscapeDataString(cfg.AccessKey)}"
                        + (string.IsNullOrEmpty(region) ? string.Empty : "&region=" + Uri.EscapeDataString(region));
         var sb = new StringBuilder();
         sb.Append("#EXTM3U x-tvg-url=\"").Append(Attr(guideUrl)).Append("\"\n");

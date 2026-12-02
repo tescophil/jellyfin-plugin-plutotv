@@ -157,6 +157,71 @@ public class PlutoClient
             .Replace("{query}", query, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Returns the highest-bandwidth variant (media playlist) of a master playlist, so a player follows exactly one
+    /// playlist. Falls back to the master URL when it has no variants, uses separate audio renditions, or cannot
+    /// be read.
+    /// </summary>
+    public async Task<string> ResolveBestVariantAsync(string masterUrl, CancellationToken ct)
+    {
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(15));
+            using var req = new HttpRequestMessage(HttpMethod.Get, masterUrl);
+            req.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+            var http = _httpFactory.CreateClient(NamedClient.Default);
+            using var resp = await http.SendAsync(req, cts.Token).ConfigureAwait(false);
+            resp.EnsureSuccessStatusCode();
+            var text = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+            var variant = PickBestVariant(text, resp.RequestMessage?.RequestUri ?? new Uri(masterUrl));
+            return variant ?? masterUrl;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UriFormatException)
+        {
+            if (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+
+            _logger.LogDebug(ex, "Could not read the Pluto master playlist; using it as it is");
+            return masterUrl;
+        }
+    }
+
+    /// <summary>The highest-bandwidth variant URL, or null to keep the master (see <see cref="ResolveBestVariantAsync"/>).</summary>
+    public static string? PickBestVariant(string master, Uri baseUri)
+    {
+        var lines = master.Split('\n').Select(l => l.Trim()).ToList();
+        if (lines.Any(l => l.StartsWith("#EXT-X-MEDIA:", StringComparison.Ordinal)
+                           && l.Contains("TYPE=AUDIO", StringComparison.Ordinal)
+                           && l.Contains("URI=", StringComparison.Ordinal)))
+        {
+            return null;
+        }
+
+        string? best = null;
+        var bestBandwidth = -1L;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (!lines[i].StartsWith("#EXT-X-STREAM-INF", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var m = System.Text.RegularExpressions.Regex.Match(lines[i], @"(?<![A-Z-])BANDWIDTH=(\d+)");
+            var bw = m.Success && long.TryParse(m.Groups[1].Value, out var parsed) ? parsed : 0;
+            var uri = lines.Skip(i + 1).FirstOrDefault(l => l.Length > 0 && l[0] != '#');
+            if (uri != null && bw > bestBandwidth)
+            {
+                best = new Uri(baseUri, uri).ToString();
+                bestBandwidth = bw;
+            }
+        }
+
+        return best;
+    }
+
     public async Task<List<PlutoChannel>> FetchChannelsAsync(
         RegionSpec region, PlutoSession session, int guideHours, CancellationToken ct)
     {

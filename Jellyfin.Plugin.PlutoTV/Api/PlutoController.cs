@@ -173,11 +173,12 @@ public class PlutoController : ControllerBase
             return;
         }
 
-        string url;
+        // Open the first session before answering, so a Pluto outage gives Jellyfin a clean error.
+        string firstUrl;
         try
         {
             var session = await _client.GetSessionAsync(spec, Cfg.ClientId, false, ct).ConfigureAwait(false);
-            url = _client.BuildStreamUrl(session, channelId);
+            firstUrl = _client.BuildStreamUrl(session, channelId);
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
         {
@@ -186,12 +187,25 @@ public class PlutoController : ControllerBase
             return;
         }
 
+        // Hand ffmpeg one quality level (one playlist) rather than the master with all of them.
+        async Task<string> GetUrl(bool fresh, CancellationToken token)
+        {
+            var master = firstUrl;
+            if (fresh)
+            {
+                var session = await _client.GetSessionAsync(spec, Cfg.ClientId, true, token).ConfigureAwait(false);
+                master = _client.BuildStreamUrl(session, channelId);
+            }
+
+            return await _client.ResolveBestVariantAsync(master, token).ConfigureAwait(false);
+        }
+
         var name = _store.GetChannels().FirstOrDefault(c => c.PlutoId == channelId && c.Region == spec.Code)?.Name ?? channelId;
         Response.StatusCode = StatusCodes.Status200OK;
         Response.ContentType = "video/mp2t";
         Response.Headers.CacheControl = "no-store";
         await Response.StartAsync(ct).ConfigureAwait(false);
-        await _remuxer.CopyToAsync(url, PlutoClient.UserAgent, Response.Body, name, ct).ConfigureAwait(false);
+        await _remuxer.CopyToAsync(GetUrl, PlutoClient.UserAgent, Response.Body, name, ct).ConfigureAwait(false);
     }
 
     // ---- admin endpoints (settings page) ----
@@ -202,7 +216,7 @@ public class PlutoController : ControllerBase
     {
         var b = BaseUrl();
         var k = Uri.EscapeDataString(Cfg.AccessKey);
-        return Ok(new { Playlist = $"{b}/PlutoTV/playlist.m3u?key={k}", Guide = $"{b}/PlutoTV/guide.xml?key={k}&v={IconGenerator.Version}" });
+        return Ok(new { Playlist = $"{b}/PlutoTV/playlist.m3u?key={k}", Guide = $"{b}/PlutoTV/guide.xml?key={k}" });
     }
 
     [HttpGet("Defaults")]
@@ -355,33 +369,36 @@ public class PlutoController : ControllerBase
         var b = BaseUrl();
         var k = Uri.EscapeDataString(Cfg.AccessKey);
         var playlistUrl = $"{b}/PlutoTV/playlist.m3u?key={k}";
-        var guideUrl = $"{b}/PlutoTV/guide.xml?key={k}&v={IconGenerator.Version}";
+        var guideUrl = $"{b}/PlutoTV/guide.xml?key={k}";
 
         var options = _serverConfig.GetConfiguration<LiveTvOptions>("livetv");
 
-        var tuners = (options.TunerHosts ?? Array.Empty<TunerHostInfo>())
-            .Where(t => t.Id != Cfg.RegisteredTunerId && t.FriendlyName != TunerName)
-            .ToList();
-        var tunerId = string.IsNullOrEmpty(Cfg.RegisteredTunerId) ? Guid.NewGuid().ToString("N") : Cfg.RegisteredTunerId;
-        tuners.Add(new TunerHostInfo
-        {
-            Id = tunerId,
-            Type = "m3u",
-            Url = playlistUrl,
-            FriendlyName = TunerName
-        });
+        // Replace every entry that points at this plugin (however it was added, by this button or by hand), reusing
+        // its id, so clicking again never creates a second tuner or guide and duplicates the channels.
+        bool OurTuner(TunerHostInfo t) =>
+            t.Id == Cfg.RegisteredTunerId || t.FriendlyName == TunerName
+            || (t.Url ?? string.Empty).Contains("/PlutoTV/playlist.m3u", StringComparison.OrdinalIgnoreCase);
+        bool OurListing(ListingsProviderInfo l) =>
+            l.Id == Cfg.RegisteredListingId
+            || (l.Path ?? string.Empty).Contains("/PlutoTV/guide.xml", StringComparison.OrdinalIgnoreCase);
 
-        var listings = (options.ListingProviders ?? Array.Empty<ListingsProviderInfo>())
-            .Where(l => l.Id != Cfg.RegisteredListingId)
-            .ToList();
-        var listingId = string.IsNullOrEmpty(Cfg.RegisteredListingId) ? Guid.NewGuid().ToString("N") : Cfg.RegisteredListingId;
-        listings.Add(new ListingsProviderInfo
-        {
-            Id = listingId,
-            Type = "xmltv",
-            Path = guideUrl,
-            EnableAllTuners = true
-        });
+        var allTuners = options.TunerHosts ?? Array.Empty<TunerHostInfo>();
+        var existingTuner = allTuners.FirstOrDefault(t => t.Id == Cfg.RegisteredTunerId) ?? allTuners.FirstOrDefault(OurTuner);
+        var tuners = allTuners.Where(t => !OurTuner(t)).ToList();
+        var tunerId = existingTuner?.Id is { Length: > 0 } tid ? tid : Guid.NewGuid().ToString("N");
+        var tuner = existingTuner ?? new TunerHostInfo { Type = "m3u", FriendlyName = TunerName };
+        tuner.Id = tunerId;
+        tuner.Url = playlistUrl;
+        tuners.Add(tuner);
+
+        var allListings = options.ListingProviders ?? Array.Empty<ListingsProviderInfo>();
+        var existingListing = allListings.FirstOrDefault(l => l.Id == Cfg.RegisteredListingId) ?? allListings.FirstOrDefault(OurListing);
+        var listings = allListings.Where(l => !OurListing(l)).ToList();
+        var listingId = existingListing?.Id is { Length: > 0 } lid ? lid : Guid.NewGuid().ToString("N");
+        var listing = existingListing ?? new ListingsProviderInfo { Type = "xmltv", EnableAllTuners = true };
+        listing.Id = listingId;
+        listing.Path = guideUrl;
+        listings.Add(listing);
 
         options.TunerHosts = tuners.ToArray();
         options.ListingProviders = listings.ToArray();
