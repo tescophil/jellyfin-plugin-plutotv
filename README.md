@@ -65,6 +65,24 @@ This is the **Repackage streams for smooth playback** option on the *Live TV set
 turning it off sends Jellyfin straight to Pluto's stream as before. After changing it, run **Refresh Guide Data** so
 Jellyfin picks up the new links. More in [How it works](docs/how-it-works.md#playing-a-channel).
 
+### Video: copy or re-encode
+
+Pluto switches picture size between programmes (often 1080p) and ads (often 720p). Players that get the stream
+as it is cope with that. But when Jellyfin has to transcode for a device, some hardware encoders, such as a
+Raspberry Pi's, freeze at the switch. The **Video when repackaging** setting on the *Live TV setup* tab has three
+choices:
+
+| Choice | What it does | Cost |
+| --- | --- | --- |
+| **Copy as it is** (default) | Passes the picture through untouched | Almost no CPU |
+| **Re-encode everything to 720p** | Scales every piece into one fixed 1280×720, 30 fps picture | Moderate |
+| **Re-encode everything to 1080p** | The same at 1920×1080 | Highest |
+
+Re-encoding uses the hardware encoder set under *Dashboard > Playback > Transcoding* (VAAPI, Intel QSV, NVENC,
+V4L2 on a Raspberry Pi, Rockchip, VideoToolbox or AMF) and falls back to software (x264) automatically if there is
+none or it fails to start. Software encoding needs a reasonably powerful CPU: an Intel N100 handles it, a Raspberry
+Pi will struggle, especially at 1080p. Use it only if streams freeze at ad breaks while Jellyfin is transcoding.
+
 ## Requirements
 
 - **Jellyfin 12.x** (the plugin targets .NET 10 and `Jellyfin.Controller 12.4`). Jellyfin 10.11 needs a rebuild

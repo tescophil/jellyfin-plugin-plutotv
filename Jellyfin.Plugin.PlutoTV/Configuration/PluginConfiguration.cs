@@ -52,6 +52,12 @@ public class PluginConfiguration : BasePluginConfiguration
     public string ServerBaseUrl { get; set; } = string.Empty;
 
     /// <summary>
+    /// With repackaging on: "Copy" passes the picture through untouched (no CPU cost); "720p" or "1080p" re-encode
+    /// every piece to that one size, for servers whose own transcoding jams when Pluto switches picture size.
+    /// </summary>
+    public string VideoMode { get; set; } = "Copy";
+
+    /// <summary>
     /// Repackage each stream with ffmpeg into one continuous MPEG-TS feed before Jellyfin sees it. Smooths the
     /// timestamp jumps at Pluto's ad and programme joins, which otherwise freeze playback.
     /// </summary>

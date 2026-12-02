@@ -25,13 +25,35 @@ public class StreamRemuxer
     private readonly IHttpClientFactory _httpFactory;
     private readonly MediaBrowser.Common.Configuration.IApplicationPaths _paths;
     private readonly ILogger<StreamRemuxer> _logger;
+    private readonly MediaBrowser.Common.Configuration.IConfigurationManager _config;
+
+    /// <summary>Used instead of the configured video mode when set (for tests).</summary>
+    public static string? VideoModeOverride { get; set; }
+
+    private VideoPlan PlanVideo(bool software)
+    {
+        var mode = VideoModeOverride ?? Plugin.Instance?.Configuration.VideoMode;
+        MediaBrowser.Model.Configuration.EncodingOptions? encoding = null;
+        try
+        {
+            encoding = MediaBrowser.Common.Configuration.EncodingConfigurationExtensions.GetEncodingOptions(_config);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Could not read Jellyfin's encoding settings; using software encoding");
+        }
+
+        return VideoPlan.Create(mode, encoding, software);
+    }
 
     public StreamRemuxer(
         IMediaEncoder encoder,
         IHttpClientFactory httpFactory,
         MediaBrowser.Common.Configuration.IApplicationPaths paths,
+        MediaBrowser.Common.Configuration.IConfigurationManager config,
         ILogger<StreamRemuxer> logger)
     {
+        _config = config;
         _encoder = encoder;
         _httpFactory = httpFactory;
         _paths = paths;
@@ -61,23 +83,29 @@ public class StreamRemuxer
 
     /// <summary>The ffmpeg arguments, kept separate so they can be read and tested on their own.</summary>
     /// <param name="offsetSeconds">Added to every output timestamp, so a restarted ffmpeg carries on where the last one stopped.</param>
-    public static IReadOnlyList<string> BuildArguments(double offsetSeconds = 0)
+    /// <param name="video">How to handle the picture; copied when null.</param>
+    public static IReadOnlyList<string> BuildArguments(double offsetSeconds = 0, VideoPlan? video = null)
     {
-        var args = new List<string>
+        video ??= VideoPlan.CopyPlan;
+        var args = new List<string> { "-hide_banner", "-nostats", "-loglevel", "warning" };
+        args.AddRange(video.BeforeInput);
+        args.AddRange(new[]
         {
-            "-hide_banner", "-nostats", "-loglevel", "warning",
             // Input: the decrypted, remapped segments HlsFeeder writes to stdin.
             "-f", "mpegts",
             "-fflags", "+genpts+discardcorrupt",
             "-i", "pipe:0",
-            "-map", "0:v:0", "-map", "0:a:0?",
-            "-c:v", "copy",
+            "-map", "0:v:0", "-map", "0:a:0?"
+        });
+        args.AddRange(video.Output);
+        args.AddRange(new[]
+        {
             "-c:a", "aac", "-b:a", "192k", "-af", "aresample=async=1",
             // The plugin already joins the pieces seamlessly, so ffmpeg must not "correct" timestamps itself: a gap
             // left in one track (an ad with no sound) is real and is filled with silence by aresample instead.
             "-dts_delta_threshold", "100000",
             "-max_muxing_queue_size", "2048"
-        };
+        });
         if (offsetSeconds > 0)
         {
             args.Add("-output_ts_offset");
@@ -99,6 +127,12 @@ public class StreamRemuxer
     {
         var offset = 0.0;
         var quickFailures = 0;
+        var video = PlanVideo(false);
+        if (video.Encoder != "copy")
+        {
+            _logger.LogInformation("Pluto stream {Channel}: re-encoding video to {Mode} with {Encoder}", label, video.Mode, video.Encoder);
+        }
+
         for (var attempt = 0; !ct.IsCancellationRequested; attempt++)
         {
             string url;
@@ -113,7 +147,7 @@ public class StreamRemuxer
             }
 
             var runStarted = Environment.TickCount64;
-            var (sent, exitCode, errors) = await RunOnceAsync(url, userAgent, offset, output, label, ct).ConfigureAwait(false);
+            var (sent, exitCode, errors) = await RunOnceAsync(url, userAgent, offset, video, output, label, ct).ConfigureAwait(false);
             if (ct.IsCancellationRequested)
             {
                 break;
@@ -129,6 +163,14 @@ public class StreamRemuxer
             // The next ffmpeg's first frame lands one frame after this one's last.
             offset += sent + (1 / 30.0);
             quickFailures = sent < 5 ? quickFailures + 1 : 0;
+            if (quickFailures > 0 && video.Hardware)
+            {
+                // The hardware encoder could not start (not available to ffmpeg, wrong device...): use software.
+                video = PlanVideo(true);
+                _logger.LogWarning(
+                    "Pluto stream for {Channel}: the hardware encoder failed; re-encoding with {Encoder} instead", label, video.Encoder);
+            }
+
             if (quickFailures >= 5)
             {
                 _logger.LogError("Pluto stream for {Channel} keeps failing; giving up", label);
@@ -154,7 +196,7 @@ public class StreamRemuxer
 
     /// <summary>Runs one ffmpeg. Returns the seconds of media it sent, its exit code and any error lines.</summary>
     private async Task<(double Sent, int ExitCode, string Errors)> RunOnceAsync(
-        string url, string userAgent, double offset, Stream output, string label, CancellationToken ct)
+        string url, string userAgent, double offset, VideoPlan video, Stream output, string label, CancellationToken ct)
     {
         var psi = new ProcessStartInfo
         {
@@ -165,7 +207,7 @@ public class StreamRemuxer
             UseShellExecute = false,
             CreateNoWindow = true
         };
-        foreach (var arg in BuildArguments(offset))
+        foreach (var arg in BuildArguments(offset, video))
         {
             psi.ArgumentList.Add(arg);
         }

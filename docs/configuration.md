@@ -76,6 +76,12 @@ Jellyfin plays it, which stops playback freezing at Pluto's ad breaks (see
 [How it works](how-it-works.md#playing-a-channel)). Turning it on or off changes every stream link, so run
 **Refresh Guide Data** afterwards; Jellyfin then replaces its channel list.
 
+**Video when repackaging** (default *Copy as it is*) can instead re-encode every channel to one fixed 720p or 1080p
+picture at 30 fps. Use it only if playback freezes at ad breaks while Jellyfin is transcoding: Pluto switches between
+1080p programmes and 720p ads, and some hardware encoders (a Raspberry Pi's, for one) jam at that switch. It uses the
+hardware encoder set under *Dashboard > Playback > Transcoding*, or software (x264) if there is none or it fails to
+start. Software encoding needs a reasonably powerful CPU. It applies to streams started after saving.
+
 **Refresh Jellyfin's guide after each plugin refresh** (on by default) deletes Jellyfin's saved copy of the Pluto
 guide and starts Jellyfin's *Refresh Guide* task whenever the plugin finishes a refresh. Jellyfin otherwise reuses a
 downloaded guide for up to an hour, so new programmes could take a while to appear. With this on you do not need a
