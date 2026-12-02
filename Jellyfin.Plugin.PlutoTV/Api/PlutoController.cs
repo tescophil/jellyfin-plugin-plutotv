@@ -1,0 +1,345 @@
+using System.Security.Cryptography;
+using System.Text;
+using Jellyfin.Plugin.PlutoTV.Configuration;
+using Jellyfin.Plugin.PlutoTV.Services;
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller.Configuration;
+using MediaBrowser.Model.LiveTv;
+using MediaBrowser.Model.Tasks;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.PlutoTV.Api;
+
+/// <summary>
+/// Playlist / guide / stream endpoints (protected by the plugin's access key, because Jellyfin's Live TV
+/// fetches them without credentials) plus admin endpoints used by the settings page.
+/// </summary>
+[ApiController]
+[Route("PlutoTV")]
+public class PlutoController : ControllerBase
+{
+    private const string TunerName = "Pluto TV (plugin)";
+
+    private readonly PlutoService _service;
+    private readonly PlutoClient _client;
+    private readonly ChannelStore _store;
+    private readonly PlaylistBuilder _builder;
+    private readonly IServerConfigurationManager _serverConfig;
+    private readonly ITaskManager _taskManager;
+    private readonly ILogger<PlutoController> _logger;
+
+    public PlutoController(
+        PlutoService service,
+        PlutoClient client,
+        ChannelStore store,
+        PlaylistBuilder builder,
+        IServerConfigurationManager serverConfig,
+        ITaskManager taskManager,
+        ILogger<PlutoController> logger)
+    {
+        _service = service;
+        _client = client;
+        _store = store;
+        _builder = builder;
+        _serverConfig = serverConfig;
+        _taskManager = taskManager;
+        _logger = logger;
+    }
+
+    private static PluginConfiguration Cfg => Plugin.Instance!.Configuration;
+
+    private bool KeyOk(string? key)
+    {
+        var expected = Encoding.UTF8.GetBytes(Cfg.AccessKey ?? string.Empty);
+        var actual = Encoding.UTF8.GetBytes(key ?? string.Empty);
+        return expected.Length > 0 && CryptographicOperations.FixedTimeEquals(expected, actual);
+    }
+
+    private string BaseUrl()
+    {
+        var configured = Cfg.ServerBaseUrl?.Trim().TrimEnd('/');
+        return !string.IsNullOrEmpty(configured)
+            ? configured
+            : $"{Request.Scheme}://{Request.Host}{Request.PathBase}";
+    }
+
+    [HttpGet("playlist.m3u")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Playlist([FromQuery] string? key, [FromQuery] string? region, CancellationToken ct)
+    {
+        if (!KeyOk(key))
+        {
+            return Unauthorized();
+        }
+
+        await _service.EnsureChannelsAsync(ct).ConfigureAwait(false);
+        return Content(_builder.BuildM3u(BaseUrl(), Cfg, region), "audio/x-mpegurl", Encoding.UTF8);
+    }
+
+    [HttpGet("guide.xml")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Guide([FromQuery] string? key, [FromQuery] string? region, CancellationToken ct)
+    {
+        if (!KeyOk(key))
+        {
+            return Unauthorized();
+        }
+
+        await _service.EnsureChannelsAsync(ct).ConfigureAwait(false);
+        return Content(_builder.BuildXmltv(BaseUrl(), Cfg, region), "application/xml", Encoding.UTF8);
+    }
+
+    /// <summary>Generated logo (initials on a coloured background) for channels Pluto gives no logo for.</summary>
+    [HttpGet("icon/{key}.png")]
+    [AllowAnonymous]
+    public IActionResult Icon(string key)
+    {
+        var channel = _store.GetChannels().FirstOrDefault(c => c.Key == key);
+        if (channel == null)
+        {
+            return NotFound();
+        }
+
+        Response.Headers.CacheControl = "public, max-age=86400";
+        return File(IconGenerator.GetPng(channel.Name), "image/png");
+    }
+
+    /// <summary>
+    /// Playlist entries point here. We open (or reuse) a fresh Pluto session and redirect to the real stitcher
+    /// URL, so the 24h/1h JWT expiry problem of static M3U files never happens.
+    /// </summary>
+    [HttpGet("stream/{region}/{channelId}.m3u8")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Stream(string region, string channelId, [FromQuery] string? key, CancellationToken ct)
+    {
+        if (!KeyOk(key))
+        {
+            return Unauthorized();
+        }
+
+        var spec = ChannelStore.AllRegions(Cfg)
+            .FirstOrDefault(r => string.Equals(r.Code, region, StringComparison.OrdinalIgnoreCase));
+        if (spec == null)
+        {
+            return NotFound();
+        }
+
+        try
+        {
+            var session = await _client.GetSessionAsync(spec, Cfg.ClientId, false, ct).ConfigureAwait(false);
+            Response.Headers.CacheControl = "no-store";
+            return Redirect(_client.BuildStreamUrl(session, channelId));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
+        {
+            _logger.LogWarning(ex, "Could not open Pluto session for stream request");
+            return StatusCode(StatusCodes.Status502BadGateway);
+        }
+    }
+
+    // ---- admin endpoints (settings page) ----
+
+    [HttpGet("Urls")]
+    [Authorize(Policy = "RequiresElevation")]
+    public IActionResult Urls()
+    {
+        var b = BaseUrl();
+        var k = Uri.EscapeDataString(Cfg.AccessKey);
+        return Ok(new { Playlist = $"{b}/PlutoTV/playlist.m3u?key={k}", Guide = $"{b}/PlutoTV/guide.xml?key={k}&v={IconGenerator.Version}" });
+    }
+
+    [HttpGet("Defaults")]
+    [Authorize(Policy = "RequiresElevation")]
+    public IActionResult Defaults() => Ok(new
+    {
+        KnownRegions = PlutoDefaults.KnownRegions,
+        BootUrl = PlutoDefaults.BootUrl,
+        BootParameters = PlutoDefaults.BootParameters,
+        ChannelsUrl = PlutoDefaults.ChannelsUrl,
+        GuideChannelsUrl = PlutoDefaults.GuideChannelsUrl,
+        CategoriesUrl = PlutoDefaults.CategoriesUrl,
+        StreamTemplate = PlutoDefaults.StreamTemplate,
+        UserAgent = PlutoDefaults.UserAgent
+    });
+
+    /// <summary>Tries the currently saved data sources and reports what each one returned.</summary>
+    [HttpPost("TestSources")]
+    [Authorize(Policy = "RequiresElevation")]
+    public async Task<IActionResult> TestSources(CancellationToken ct)
+    {
+        var lines = new List<string>();
+        var region = ChannelStore.ParseRegions(Cfg.Regions)[0];
+        Models.PlutoSession session;
+        try
+        {
+            session = await _client.OpenSessionAsync(region, Cfg.ClientId, ct).ConfigureAwait(false);
+            lines.Add($"Session: OK (stream server {session.Stitcher})");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            return Ok(new { Ok = false, Lines = new[] { "Session: FAILED - " + ex.Message } });
+        }
+
+        var ok = true;
+        try
+        {
+            var channels = await _client.FetchChannelsAsync(region, session, 1, ct).ConfigureAwait(false);
+            lines.Add($"Channels: {channels.Count} found, {channels.Sum(c => c.Programmes.Count)} guide entries");
+            ok &= channels.Count > 0;
+            if (channels.Count > 0)
+            {
+                lines.Add("Example stream URL: " + HealthChecker.Sanitize(_client.BuildStreamUrl(session, channels[0].PlutoId)));
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException)
+        {
+            ok = false;
+            lines.Add("Channels: FAILED - " + ex.Message);
+        }
+
+        var (map, note) = await _client.FetchCategoriesAsync(region, session, ct).ConfigureAwait(false);
+        lines.Add("Categories: " + (map != null ? note : "not available (" + note + ") - channels keep their own category"));
+        return Ok(new { Ok = ok, Lines = lines });
+    }
+
+    [HttpGet("Status")]
+    [Authorize(Policy = "RequiresElevation")]
+    public IActionResult Status()
+    {
+        var cfg = Cfg;
+        var health = _store.GetHealth();
+        var (lastRefresh, lastRun) = _store.GetRunInfo();
+        var channels = _store.GetNumbered(cfg).Select(v =>
+        {
+            health.TryGetValue(v.Channel.Key, out var h);
+            string state;
+            if (!v.Included)
+            {
+                state = "available";
+            }
+            else if (ChannelStore.IsHidden(cfg, health, v.Channel.Key))
+            {
+                state = "hidden";
+            }
+            else if (h != null && h.LastChecked != null)
+            {
+                state = h.Healthy ? "working" : "failing";
+            }
+            else
+            {
+                state = "pending";
+            }
+
+            return new
+            {
+                v.Channel.Key,
+                v.Channel.Name,
+                v.Channel.Region,
+                v.Number,
+                v.Group,
+                Logo = v.Channel.HasLogo ? v.Channel.Logo : null,
+                v.Channel.Summary,
+                v.Included,
+                v.Overridden,
+                State = state,
+                Failures = h?.ConsecutiveFailures ?? 0,
+                Error = v.Included ? (h?.LastAttemptError ?? h?.LastError) : null
+            };
+        }).ToList();
+
+        return Ok(new
+        {
+            Running = _service.IsRunning,
+            IconVersion = IconGenerator.Version,
+            Progress = _service.Progress,
+            Phase = _service.Phase,
+            LastRefresh = lastRefresh,
+            LastRun = lastRun,
+            Channels = channels
+        });
+    }
+
+    public class SelectRequest
+    {
+        public List<string> Keys { get; set; } = new();
+
+        /// <summary>true = include, false = exclude, null = follow the filters again.</summary>
+        public bool? Include { get; set; }
+    }
+
+    /// <summary>Includes/excludes channels from the checked and exported lineup (the checkboxes in the table).</summary>
+    [HttpPost("Select")]
+    [Authorize(Policy = "RequiresElevation")]
+    public IActionResult Select([FromBody] SelectRequest request)
+    {
+        _store.SetSelection(request.Keys ?? new List<string>(), request.Include);
+        return Ok(new { Changed = request.Keys?.Count ?? 0 });
+    }
+
+    [HttpPost("Refresh")]
+    [Authorize(Policy = "RequiresElevation")]
+    public IActionResult Refresh()
+    {
+        if (_service.IsRunning)
+        {
+            return Ok(new { Started = false, Message = "A refresh is already running." });
+        }
+
+        // Run it as the scheduled task so it shows with a progress bar on the dashboard and under Scheduled Tasks.
+        _taskManager.QueueScheduledTask<ScheduledTasks.RefreshTask>();
+        return Ok(new { Started = true, Message = "Refresh started. Channel checks take a few minutes." });
+    }
+
+    /// <summary>Adds (or updates) an M3U tuner and an XMLTV guide provider in Jellyfin's Live TV settings.</summary>
+    [HttpPost("Register")]
+    [Authorize(Policy = "RequiresElevation")]
+    public IActionResult Register()
+    {
+        var b = BaseUrl();
+        var k = Uri.EscapeDataString(Cfg.AccessKey);
+        var playlistUrl = $"{b}/PlutoTV/playlist.m3u?key={k}";
+        var guideUrl = $"{b}/PlutoTV/guide.xml?key={k}&v={IconGenerator.Version}";
+
+        var options = _serverConfig.GetConfiguration<LiveTvOptions>("livetv");
+
+        var tuners = (options.TunerHosts ?? Array.Empty<TunerHostInfo>())
+            .Where(t => t.Id != Cfg.RegisteredTunerId && t.FriendlyName != TunerName)
+            .ToList();
+        var tunerId = string.IsNullOrEmpty(Cfg.RegisteredTunerId) ? Guid.NewGuid().ToString("N") : Cfg.RegisteredTunerId;
+        tuners.Add(new TunerHostInfo
+        {
+            Id = tunerId,
+            Type = "m3u",
+            Url = playlistUrl,
+            FriendlyName = TunerName
+        });
+
+        var listings = (options.ListingProviders ?? Array.Empty<ListingsProviderInfo>())
+            .Where(l => l.Id != Cfg.RegisteredListingId)
+            .ToList();
+        var listingId = string.IsNullOrEmpty(Cfg.RegisteredListingId) ? Guid.NewGuid().ToString("N") : Cfg.RegisteredListingId;
+        listings.Add(new ListingsProviderInfo
+        {
+            Id = listingId,
+            Type = "xmltv",
+            Path = guideUrl,
+            EnableAllTuners = true
+        });
+
+        options.TunerHosts = tuners.ToArray();
+        options.ListingProviders = listings.ToArray();
+        _serverConfig.SaveConfiguration("livetv", options);
+
+        Cfg.RegisteredTunerId = tunerId;
+        Cfg.RegisteredListingId = listingId;
+        Plugin.Instance!.SaveConfiguration();
+
+        return Ok(new
+        {
+            Message = "Added to Live TV. Open Dashboard > Live TV and use 'Refresh Guide Data' (or restart Jellyfin) to load the channels."
+        });
+    }
+}

@@ -1,0 +1,21 @@
+[
+  {
+    "guid": "b3c1d0a2-6f7e-4c59-9a41-2d8e5f7a1c33",
+    "name": "Pluto TV",
+    "description": "Fetches Pluto TV channels and guide data directly inside Jellyfin, serves the M3U/XMLTV, keeps stream tokens fresh, and hides channels that are not really streaming video.",
+    "overview": "Pluto TV live channels and guide for Live TV, with automatic stream health checks.",
+    "owner": "tescophil",
+    "category": "LiveTV",
+    "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
+    "versions": [
+      {
+        "version": "1.0.0.0",
+        "changelog": "Initial release",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.0.0/pluto-tv_1.0.0.0.zip",
+        "checksum": "2b55bafae78d55018a70b94644342a5c",
+        "timestamp": "2026-12-02T17:22:24Z"
+      }
+    ]
+  }
+]

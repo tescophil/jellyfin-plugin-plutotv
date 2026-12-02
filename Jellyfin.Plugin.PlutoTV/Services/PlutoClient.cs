@@ -1,0 +1,468 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text.Json;
+using Jellyfin.Plugin.PlutoTV.Configuration;
+using Jellyfin.Plugin.PlutoTV.Models;
+using MediaBrowser.Common.Net;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.PlutoTV.Services;
+
+/// <summary>
+/// Talks to Pluto TV: opens a session (JWT) via boot.pluto.tv, lists channels with their guide,
+/// and builds stitcher stream URLs. Replaces what pluto_tv_scraper did.
+/// </summary>
+public class PlutoClient
+{
+    /// <summary>User-Agent to send; configurable in the plugin settings.</summary>
+    public static string UserAgent => Pick(Plugin.Instance?.Configuration.UserAgent, PlutoDefaults.UserAgent);
+
+    private static PluginConfiguration Cfg => Plugin.Instance!.Configuration;
+
+    private static string Pick(string? value, string fallback) => string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
+
+    private static string AddQuery(string url, string query) => url + (url.Contains('?') ? "&" : "?") + query;
+
+    private static readonly TimeSpan SessionLifetime = TimeSpan.FromMinutes(30);
+
+    private readonly IHttpClientFactory _httpFactory;
+    private readonly ILogger<PlutoClient> _logger;
+    private readonly ConcurrentDictionary<string, PlutoSession> _sessions = new();
+    private readonly SemaphoreSlim _sessionLock = new(1, 1);
+
+    public PlutoClient(IHttpClientFactory httpFactory, ILogger<PlutoClient> logger)
+    {
+        _httpFactory = httpFactory;
+        _logger = logger;
+    }
+
+    public async Task<PlutoSession> GetSessionAsync(RegionSpec region, string clientId, bool force, CancellationToken ct)
+    {
+        if (!force && _sessions.TryGetValue(region.Code, out var cached) && cached.Expires > DateTimeOffset.UtcNow)
+        {
+            return cached;
+        }
+
+        await _sessionLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (!force && _sessions.TryGetValue(region.Code, out cached) && cached.Expires > DateTimeOffset.UtcNow)
+            {
+                return cached;
+            }
+
+            var session = await BootAsync(region, clientId, ct).ConfigureAwait(false);
+            _sessions[region.Code] = session;
+            return session;
+        }
+        finally
+        {
+            _sessionLock.Release();
+        }
+    }
+
+    /// <summary>Opens a brand-new session without touching the cached one (used by the health checks).</summary>
+    public Task<PlutoSession> OpenSessionAsync(RegionSpec region, string clientId, CancellationToken ct) =>
+        BootAsync(region, clientId, ct);
+
+    private async Task<PlutoSession> BootAsync(RegionSpec region, string clientId, CancellationToken ct)
+    {
+        var pairs = new List<(string Key, string Value)>();
+        foreach (var line in Pick(Cfg.BootParameters, PlutoDefaults.BootParameters)
+                     .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var i = line.IndexOf('=', StringComparison.Ordinal);
+            if (i > 0)
+            {
+                pairs.Add((line[..i].Trim(), line[(i + 1)..].Trim()));
+            }
+        }
+
+        if (!pairs.Any(p => p.Key.Equals("clientID", StringComparison.OrdinalIgnoreCase)))
+        {
+            pairs.Add(("clientID", clientId));
+        }
+
+        var url = AddQuery(
+            Pick(Cfg.BootUrl, PlutoDefaults.BootUrl),
+            string.Join("&", pairs.Select(p => Uri.EscapeDataString(p.Key) + "=" + Uri.EscapeDataString(p.Value))));
+
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+        if (!string.IsNullOrWhiteSpace(region.Ip))
+        {
+            req.Headers.TryAddWithoutValidation("X-Forwarded-For", region.Ip);
+        }
+
+        var http = _httpFactory.CreateClient(NamedClient.Default);
+        using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
+        resp.EnsureSuccessStatusCode();
+        var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        var token = Str(root, "sessionToken");
+        var stitcher = Nested(root, "servers", "stitcher");
+        var stitcherParams = Str(root, "stitcherParams") ?? string.Empty;
+
+        if (string.IsNullOrEmpty(token) || string.IsNullOrEmpty(stitcher))
+        {
+            throw new InvalidOperationException("Pluto boot response had no sessionToken / stitcher server.");
+        }
+
+        _logger.LogDebug("Opened Pluto session for region {Region}", region.Code);
+        return new PlutoSession
+        {
+            Token = token,
+            Stitcher = stitcher,
+            StitcherParams = stitcherParams,
+            Expires = DateTimeOffset.UtcNow + SessionLifetime
+        };
+    }
+
+    /// <summary>Builds a playable master playlist URL for a channel using the session's own stitcher host.</summary>
+    public string BuildStreamUrl(PlutoSession session, string plutoChannelId)
+    {
+        var host = session.Stitcher.TrimEnd('/');
+        foreach (var suffix in new[] { "/v1", "/v2" })
+        {
+            if (host.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                host = host[..^suffix.Length];
+            }
+        }
+
+        var query = session.StitcherParams.TrimStart('?', '&');
+        void Ensure(string key, string value)
+        {
+            if (!query.Contains(key + "=", StringComparison.Ordinal))
+            {
+                query += (query.Length > 0 ? "&" : string.Empty) + key + "=" + value;
+            }
+        }
+
+        Ensure("jwt", Uri.EscapeDataString(session.Token));
+        Ensure("masterJWTPassthrough", "true");
+        Ensure("includeExtendedEvents", "true");
+
+        var template = Pick(Cfg.StreamTemplate, PlutoDefaults.StreamTemplate);
+        if (!template.Contains("{host}", StringComparison.Ordinal) || !template.Contains("{id}", StringComparison.Ordinal))
+        {
+            template = PlutoDefaults.StreamTemplate;
+        }
+
+        return template
+            .Replace("{host}", host, StringComparison.Ordinal)
+            .Replace("{id}", Uri.EscapeDataString(plutoChannelId), StringComparison.Ordinal)
+            .Replace("{query}", query, StringComparison.Ordinal);
+    }
+
+    public async Task<List<PlutoChannel>> FetchChannelsAsync(
+        RegionSpec region, PlutoSession session, int guideHours, CancellationToken ct)
+    {
+        var from = DateTime.UtcNow;
+        var to = from.AddHours(Math.Clamp(guideHours, 1, 72));
+        const string Fmt = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
+        var primary = AddQuery(
+            Pick(Cfg.ChannelsUrl, PlutoDefaults.ChannelsUrl),
+            $"start={from.ToString(Fmt, CultureInfo.InvariantCulture)}&stop={to.ToString(Fmt, CultureInfo.InvariantCulture)}");
+
+        List<PlutoChannel> channels = new();
+        try
+        {
+            var json = await GetJsonAsync(primary, session, region, ct).ConfigureAwait(false);
+            channels = ParseLegacyChannels(json, region);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException)
+        {
+            _logger.LogWarning(ex, "Primary Pluto channel list failed for {Region}; trying fallback", region.Code);
+        }
+
+        if (channels.Count == 0)
+        {
+            var json = await GetJsonAsync(
+                Pick(Cfg.GuideChannelsUrl, PlutoDefaults.GuideChannelsUrl), session, region, ct).ConfigureAwait(false);
+            channels = ParseGuideChannels(json, region);
+        }
+
+        _logger.LogInformation("Pluto region {Region}: {Count} channels", region.Code, channels.Count);
+        return channels;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex MetaCategory = new(
+        @"^(all|all channels|featured|favou?rites?|recent(ly)?( added| watched)?|new|new on pluto.*|popular|trending|most popular|top.*|pluto tv picks|continue watching|my channels|channel guide|local now)$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// Pluto's own category lists (Movies, Kids, Sports...). Returns channelId -> category name, or null when the
+    /// endpoint did not answer in a shape we understand. Best effort only.
+    /// </summary>
+    public async Task<(Dictionary<string, string>? Map, string Note)> FetchCategoriesAsync(
+        RegionSpec region, PlutoSession session, CancellationToken ct)
+    {
+        var baseUrl = Pick(Cfg.CategoriesUrl, PlutoDefaults.CategoriesUrl);
+        var urls = baseUrl.Contains('?') ? new[] { baseUrl } : new[] { baseUrl + "?offset=0&limit=1000", baseUrl };
+
+        var note = "no answer";
+        foreach (var url in urls)
+        {
+            try
+            {
+                var json = await GetJsonAsync(url, session, region, ct).ConfigureAwait(false);
+                using var doc = JsonDocument.Parse(json);
+                var root = doc.RootElement;
+                JsonElement list = root;
+                if (root.ValueKind == JsonValueKind.Object)
+                {
+                    if (root.TryGetProperty("data", out var d)) { list = d; }
+                    else if (root.TryGetProperty("categories", out var c)) { list = c; }
+                }
+
+                if (list.ValueKind != JsonValueKind.Array)
+                {
+                    note = "unexpected response shape";
+                    continue;
+                }
+
+                var map = new Dictionary<string, string>();
+                var names = 0;
+                foreach (var cat in list.EnumerateArray())
+                {
+                    var name = Str(cat, "name");
+                    if (string.IsNullOrWhiteSpace(name) || MetaCategory.IsMatch(name.Trim()))
+                    {
+                        continue;
+                    }
+
+                    names++;
+                    foreach (var prop in new[] { "channelIDs", "channelIds", "channels" })
+                    {
+                        if (!cat.TryGetProperty(prop, out var ids) || ids.ValueKind != JsonValueKind.Array)
+                        {
+                            continue;
+                        }
+
+                        foreach (var idEl in ids.EnumerateArray())
+                        {
+                            var id = idEl.ValueKind == JsonValueKind.String ? idEl.GetString() : Str(idEl, "id") ?? Str(idEl, "_id");
+                            if (!string.IsNullOrEmpty(id))
+                            {
+                                map.TryAdd(id, name.Trim());
+                            }
+                        }
+
+                        break;
+                    }
+                }
+
+                if (map.Count > 0)
+                {
+                    return (map, $"{names} categories covering {map.Count} channels");
+                }
+
+                note = $"{names} categories but no channel ids";
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException)
+            {
+                note = ex.Message;
+            }
+        }
+
+        return (null, note);
+    }
+
+    private async Task<string> GetJsonAsync(string url, PlutoSession session, RegionSpec region, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+        req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + session.Token);
+        if (!string.IsNullOrWhiteSpace(region.Ip))
+        {
+            req.Headers.TryAddWithoutValidation("X-Forwarded-For", region.Ip);
+        }
+
+        var http = _httpFactory.CreateClient(NamedClient.Default);
+        using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
+        resp.EnsureSuccessStatusCode();
+        return await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+    }
+
+    // Shape of api.pluto.tv/v2/channels: an array of channels, each with an embedded "timelines" guide.
+    private static List<PlutoChannel> ParseLegacyChannels(string json, RegionSpec region)
+    {
+        var result = new List<PlutoChannel>();
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+
+        var seen = new HashSet<string>();
+        foreach (var c in root.EnumerateArray())
+        {
+            var id = Str(c, "_id") ?? Str(c, "id");
+            if (string.IsNullOrEmpty(id) || !seen.Add(id))
+            {
+                continue;
+            }
+
+            if (c.TryGetProperty("isStitched", out var stitched) && stitched.ValueKind == JsonValueKind.False)
+            {
+                continue;
+            }
+
+            var group = Str(c, "category") ?? "Pluto TV";
+            var ch = new PlutoChannel
+            {
+                PlutoId = id,
+                Region = region.Code,
+                Key = id + "-" + region.Code,
+                Name = Str(c, "name") ?? id,
+                Number = IntOf(c, "number") ?? 0,
+                Group = group,
+                Summary = Str(c, "summary"),
+                Logo = Nested(c, "colorLogoPNG", "path") ?? Nested(c, "solidLogoPNG", "path")
+                       ?? Nested(c, "featuredImage", "path")
+            };
+
+            if (c.TryGetProperty("timelines", out var timelines) && timelines.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var t in timelines.EnumerateArray())
+                {
+                    var p = ParseTimeline(t, group);
+                    if (p != null)
+                    {
+                        ch.Programmes.Add(p);
+                    }
+                }
+            }
+
+            result.Add(ch);
+        }
+
+        return result;
+    }
+
+    private static PlutoProgramme? ParseTimeline(JsonElement t, string fallbackCategory)
+    {
+        if (!DateTimeOffset.TryParse(Str(t, "start"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var start)
+            || !DateTimeOffset.TryParse(Str(t, "stop"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var stop))
+        {
+            return null;
+        }
+
+        t.TryGetProperty("episode", out var ep);
+        var title = Str(t, "title") ?? Nested(ep, "series", "name") ?? Str(ep, "name") ?? "Untitled";
+        var epName = Str(ep, "name");
+        return new PlutoProgramme
+        {
+            Start = start,
+            Stop = stop,
+            Title = title,
+            SubTitle = !string.IsNullOrEmpty(epName) && epName != title ? epName : null,
+            Description = Str(ep, "description") ?? Str(ep, "summary"),
+            Season = IntOf(ep, "season"),
+            Episode = IntOf(ep, "number"),
+            Icon = Nested(ep, "poster", "path") ?? Nested(ep, "thumbnail", "path"),
+            Category = Str(ep, "genre") ?? fallbackCategory
+        };
+    }
+
+    // Shape of service-channels.clusters.pluto.tv/v2/guide/channels (fallback; no guide data).
+    private static List<PlutoChannel> ParseGuideChannels(string json, RegionSpec region)
+    {
+        var result = new List<PlutoChannel>();
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        var data = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out var d) ? d : root;
+        if (data.ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+
+        var seen = new HashSet<string>();
+        foreach (var c in data.EnumerateArray())
+        {
+            var id = Str(c, "id") ?? Str(c, "_id");
+            if (string.IsNullOrEmpty(id) || !seen.Add(id))
+            {
+                continue;
+            }
+
+            string? logo = null;
+            if (c.TryGetProperty("images", out var images) && images.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var img in images.EnumerateArray())
+                {
+                    var type = Str(img, "type");
+                    if (type != null && type.Contains("logo", StringComparison.OrdinalIgnoreCase))
+                    {
+                        logo = Str(img, "url");
+                        break;
+                    }
+                }
+            }
+
+            result.Add(new PlutoChannel
+            {
+                PlutoId = id,
+                Region = region.Code,
+                Key = id + "-" + region.Code,
+                Name = Str(c, "name") ?? id,
+                Number = IntOf(c, "number") ?? 0,
+                Group = Str(c, "category") ?? "Pluto TV",
+                Summary = Str(c, "summary"),
+                Logo = logo
+            });
+        }
+
+        return result;
+    }
+
+    private static string? Str(JsonElement e, string name)
+    {
+        if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(name, out var v))
+        {
+            return null;
+        }
+
+        return v.ValueKind switch
+        {
+            JsonValueKind.String => v.GetString(),
+            JsonValueKind.Number => v.ToString(),
+            _ => null
+        };
+    }
+
+    private static int? IntOf(JsonElement e, string name)
+    {
+        if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(name, out var v))
+        {
+            return null;
+        }
+
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n))
+        {
+            return n;
+        }
+
+        return v.ValueKind == JsonValueKind.String && int.TryParse(v.GetString(), out var s) ? s : null;
+    }
+
+    private static string? Nested(JsonElement e, params string[] path)
+    {
+        var cur = e;
+        for (var i = 0; i < path.Length - 1; i++)
+        {
+            if (cur.ValueKind != JsonValueKind.Object || !cur.TryGetProperty(path[i], out var next))
+            {
+                return null;
+            }
+
+            cur = next;
+        }
+
+        return Str(cur, path[^1]);
+    }
+}

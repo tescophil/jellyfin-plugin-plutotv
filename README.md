@@ -1,0 +1,92 @@
+# Pluto TV for Jellyfin
+
+A Jellyfin plugin that puts [Pluto TV](https://pluto.tv)'s free live channels into Jellyfin Live TV, and
+**checks that each channel is really streaming video** before it shows up.
+
+It replaces the usual workaround of running a scraper in Docker (such as
+[`pluto_tv_scraper`](https://github.com/4v3ngR/pluto_tv_scraper)) that writes an M3U playlist and an XMLTV guide
+file which you then import into Jellyfin by hand. Everything happens inside Jellyfin instead.
+
+![Pluto TV channels in the Jellyfin guide](docs/images/jellyfin-guide.png)
+
+## Why
+
+- Pluto lists hundreds of channels per country, and many of them do not work: they return empty playlists,
+  "not available" slates or errors. Importing them blindly gives you a guide full of dead channels.
+- Pluto stream links carry a token that expires, so a static M3U file goes stale.
+- Keeping a Docker container, its output folder and two Jellyfin imports in sync is fiddly.
+
+## What it does
+
+- **Fetches channels and guide data itself** - no Docker container, no files to import.
+- **Stream links that never expire.** The playlist points back at the plugin, which opens a fresh Pluto session
+  and redirects to the real stream each time you tune in.
+- **Health checks.** A scheduled task (at startup and every 6 hours) downloads and decrypts the start of each
+  channel's newest video segment and confirms a real video stream is flowing. Channels that keep failing are hidden
+  and re-checked every run, so they come back on their own when they start working.
+- **All regions, your choice of channels.** It lists the channels of every known Pluto region, but only the ones
+  you tick are checked and sent to Jellyfin. Your own region(s) are ticked by default.
+- **A proper channel manager** inside Jellyfin: sortable, filterable, paginated table with logos, status and
+  checkboxes (screenshots below).
+- **Better categories** (Movies, Kids, Sports...) from Pluto's own lists, plus manual overrides.
+- **Generated icons** with the channel name for channels that have no logo.
+- **One-click setup**: *Add to Live TV* creates the M3U tuner and XMLTV guide entries for you.
+- **Configurable data sources**, in case Pluto changes its web addresses.
+
+| Working channels (default view) | Every channel, with the Available ones greyed out |
+| :---: | :---: |
+| ![Channels tab filtered to Working](docs/images/channels-working.png) | ![Channels tab showing all statuses](docs/images/channels-all.png) |
+
+Each channel is in one of these states:
+
+| Status | Meaning |
+| --- | --- |
+| **Working** | Ticked, checked, and sent to Jellyfin |
+| **Hidden** | Ticked, but failing its stream check, so left out of Jellyfin until it works again |
+| **Available** | Not ticked. Pluto lists it, but it is not checked or sent to Jellyfin |
+| Pending check / Failing | Short-lived states: ticked but not checked yet, or failed once but not often enough to hide |
+
+## Requirements
+
+- **Jellyfin 12.x** (the plugin targets .NET 10 and `Jellyfin.Controller 12.4`). Jellyfin 10.11 needs a rebuild
+  against its own libraries - see [docs/releasing.md](docs/releasing.md).
+- Any CPU: x86-64, ARM64 (Raspberry Pi 4/5) and so on. The plugin is a single architecture-neutral .NET file.
+- Your Jellyfin server must be able to reach `pluto.tv` and its stream servers.
+
+## Install
+
+The simplest way is to add the plugin repository to Jellyfin:
+
+1. **Dashboard > Plugins > Repositories > +**
+2. Name: `Pluto TV`, URL: `https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/manifest.json`
+3. **Catalog**, find **Pluto TV**, install, then restart Jellyfin.
+
+Manual install and building from source are covered in [docs/installation.md](docs/installation.md).
+
+## Quick start
+
+1. **Dashboard > Plugins > Pluto TV > Lineup**: set your region (`local` uses your server's own location) and save.
+2. **Channels** tab: click **Refresh channels and check streams now**. The first run takes a few minutes.
+3. **Live TV setup** tab: click **Add to Live TV**.
+4. **Dashboard > Scheduled Tasks > Refresh Guide Data** (or restart Jellyfin) to load the channels.
+5. Back on the **Channels** tab, tick any extra channels from other regions and refresh again.
+
+## Documentation
+
+- [Installation](docs/installation.md) - repository, manual and build-from-source installs, plus first-time setup
+- [Configuration](docs/configuration.md) - every setting, tab by tab
+- [Maintenance](docs/maintenance.md) - updating, backups, troubleshooting, uninstalling
+- [How it works](docs/how-it-works.md) - the pipeline, the checks and the endpoints
+- [Releasing](docs/releasing.md) - building, versions, CPU architectures and publishing a release
+
+## Disclaimer
+
+This is an unofficial community project. It is not affiliated with or endorsed by Pluto TV or Paramount. Pluto TV
+and its logo are trademarks of their owners. The plugin only reads the same web addresses Pluto's own website uses
+to list and play its free channels; it does not remove DRM or bypass any access control. Use it for personal use
+and follow Pluto TV's terms of service in your country. Pluto may change its service at any time, which can break
+the plugin.
+
+## Licence
+
+[MIT](LICENSE). The generated channel icons use outlines from Liberation Sans Bold (SIL Open Font License 1.1).

@@ -1,0 +1,140 @@
+using System.Globalization;
+using System.Text;
+using System.Xml.Linq;
+using Jellyfin.Plugin.PlutoTV.Configuration;
+using Jellyfin.Plugin.PlutoTV.Models;
+
+namespace Jellyfin.Plugin.PlutoTV.Services;
+
+/// <summary>Produces the M3U playlist and XMLTV guide that Jellyfin's Live TV consumes.</summary>
+public class PlaylistBuilder
+{
+    private readonly ChannelStore _store;
+
+    public PlaylistBuilder(ChannelStore store)
+    {
+        _store = store;
+    }
+
+    /// <summary>tvg-id used in both the playlist and the guide so Jellyfin can match them.</summary>
+    private static string TvgId(PlutoChannel c) => c.Key;
+
+    public string BuildM3u(string baseUrl, PluginConfiguration cfg, string? region)
+    {
+        var guideUrl = $"{baseUrl}/PlutoTV/guide.xml?key={Uri.EscapeDataString(cfg.AccessKey)}&v={IconGenerator.Version}"
+                       + (string.IsNullOrEmpty(region) ? string.Empty : "&region=" + Uri.EscapeDataString(region));
+        var sb = new StringBuilder();
+        sb.Append("#EXTM3U x-tvg-url=\"").Append(Attr(guideUrl)).Append("\"\n");
+
+        foreach (var v in _store.GetVisible(cfg, region))
+        {
+            var c = v.Channel;
+            sb.Append("#EXTINF:-1 tvg-id=\"").Append(Attr(TvgId(c)))
+              .Append("\" tvg-chno=\"").Append(v.Number.ToString(CultureInfo.InvariantCulture))
+              .Append("\" tvg-name=\"").Append(Attr(c.Name))
+              .Append('"');
+            sb.Append(" tvg-logo=\"").Append(Attr(LogoOf(baseUrl, c))).Append('"');
+
+            sb.Append(" group-title=\"").Append(Attr(v.Group)).Append("\",").Append(c.Name.Replace(',', ' ')).Append('\n');
+            sb.Append(baseUrl).Append("/PlutoTV/stream/").Append(Uri.EscapeDataString(c.Region)).Append('/')
+              .Append(Uri.EscapeDataString(c.PlutoId)).Append(".m3u8?key=").Append(Uri.EscapeDataString(cfg.AccessKey)).Append('\n');
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>Pluto's logo, or a generated one (initials on a colour) when Pluto has none.</summary>
+    private static string LogoOf(string baseUrl, PlutoChannel c) =>
+        c.HasLogo
+            ? c.Logo!
+            : $"{baseUrl}/PlutoTV/icon/{Uri.EscapeDataString(c.Key)}.png?v={IconGenerator.Version}";
+
+    public string BuildXmltv(string baseUrl, PluginConfiguration cfg, string? region)
+    {
+        var tv = new XElement("tv", new XAttribute("generator-info-name", "Jellyfin Pluto TV plugin"));
+        var visible = _store.GetVisible(cfg, region);
+
+        foreach (var v in visible)
+        {
+            var c = v.Channel;
+            tv.Add(new XElement(
+                "channel",
+                new XAttribute("id", Clean(TvgId(c))),
+                new XElement("display-name", Clean(c.Name)),
+                new XElement("display-name", v.Number.ToString(CultureInfo.InvariantCulture)),
+                new XElement("icon", new XAttribute("src", Clean(LogoOf(baseUrl, c))))));
+        }
+
+        foreach (var v in visible)
+        {
+            var c = v.Channel;
+            foreach (var p in c.Programmes.OrderBy(p => p.Start))
+            {
+                var prog = new XElement(
+                    "programme",
+                    new XAttribute("start", Stamp(p.Start)),
+                    new XAttribute("stop", Stamp(p.Stop)),
+                    new XAttribute("channel", Clean(TvgId(c))),
+                    new XElement("title", new XAttribute("lang", "en"), Clean(p.Title)));
+
+                if (!string.IsNullOrWhiteSpace(p.SubTitle))
+                {
+                    prog.Add(new XElement("sub-title", new XAttribute("lang", "en"), Clean(p.SubTitle)));
+                }
+
+                if (!string.IsNullOrWhiteSpace(p.Description))
+                {
+                    prog.Add(new XElement("desc", new XAttribute("lang", "en"), Clean(p.Description)));
+                }
+
+                if (!string.IsNullOrWhiteSpace(p.Category))
+                {
+                    prog.Add(new XElement("category", new XAttribute("lang", "en"), Clean(p.Category)));
+                }
+
+                if (!string.IsNullOrEmpty(p.Icon))
+                {
+                    prog.Add(new XElement("icon", new XAttribute("src", Clean(p.Icon))));
+                }
+
+                if (p.Season.HasValue && p.Episode.HasValue && p.Season > 0 && p.Episode > 0)
+                {
+                    prog.Add(new XElement(
+                        "episode-num",
+                        new XAttribute("system", "onscreen"),
+                        $"S{p.Season}E{p.Episode}"));
+                }
+
+                tv.Add(prog);
+            }
+        }
+
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + tv.ToString();
+    }
+
+    private static string Stamp(DateTimeOffset t) =>
+        t.UtcDateTime.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) + " +0000";
+
+    private static string Attr(string value) => value.Replace('"', '\'').Replace('\n', ' ').Replace('\r', ' ');
+
+    /// <summary>Strips characters XML cannot represent.</summary>
+    private static string Clean(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        var sb = new StringBuilder(value.Length);
+        foreach (var ch in value)
+        {
+            if (ch == '\t' || ch == '\n' || ch == '\r' || (ch >= 0x20 && ch <= 0xD7FF) || (ch >= 0xE000 && ch <= 0xFFFD)
+                || char.IsSurrogate(ch))
+            {
+                sb.Append(ch);
+            }
+        }
+
+        return sb.ToString();
+    }
+}

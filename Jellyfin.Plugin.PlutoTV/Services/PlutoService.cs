@@ -1,0 +1,313 @@
+using System.Collections.Concurrent;
+using System.Text;
+using Jellyfin.Plugin.PlutoTV.Configuration;
+using Jellyfin.Plugin.PlutoTV.Models;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.PlutoTV.Services;
+
+/// <summary>Orchestrates a refresh: fetch channels + guide for every region, then health-check the streams.</summary>
+public class PlutoService
+{
+    private readonly PlutoClient _client;
+    private readonly ChannelStore _store;
+    private readonly HealthChecker _checker;
+    private readonly ILogger<PlutoService> _logger;
+    private readonly SemaphoreSlim _run = new(1, 1);
+
+    public PlutoService(PlutoClient client, ChannelStore store, HealthChecker checker, ILogger<PlutoService> logger)
+    {
+        _client = client;
+        _store = store;
+        _checker = checker;
+        _logger = logger;
+    }
+
+    public bool IsRunning => _run.CurrentCount == 0;
+
+    /// <summary>0-100 while a refresh runs.</summary>
+    public double Progress { get; private set; }
+
+    /// <summary>Short description of the current step.</summary>
+    public string Phase { get; private set; } = string.Empty;
+
+    private sealed class Tee : IProgress<double>
+    {
+        private readonly PlutoService _owner;
+        private readonly IProgress<double>? _inner;
+
+        public Tee(PlutoService owner, IProgress<double>? inner)
+        {
+            _owner = owner;
+            _inner = inner;
+        }
+
+        public void Report(double value)
+        {
+            _owner.Progress = value;
+            _inner?.Report(value);
+        }
+    }
+
+    public void StartBackgroundRefresh()
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await RefreshAsync(true, null, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Background Pluto refresh failed");
+            }
+        });
+    }
+
+    /// <summary>First-use helper so the playlist is never empty just because no scheduled run has happened yet.</summary>
+    public async Task EnsureChannelsAsync(CancellationToken ct)
+    {
+        if (_store.GetChannels().Count == 0)
+        {
+            await RefreshAsync(false, null, ct).ConfigureAwait(false);
+        }
+    }
+
+    public async Task RefreshAsync(bool runHealthChecks, IProgress<double>? progress, CancellationToken ct)
+    {
+        if (!await _run.WaitAsync(0, ct).ConfigureAwait(false))
+        {
+            _logger.LogInformation("Pluto refresh already running; skipping");
+            return;
+        }
+
+        try
+        {
+            progress = new Tee(this, progress);
+            progress.Report(0);
+            Phase = "Fetching channels and guide";
+            var cfg = Plugin.Instance!.Configuration;
+            var run = new RunSummary { Started = DateTimeOffset.UtcNow };
+            var regions = ChannelStore.AllRegions(cfg);
+            var fetched = new List<PlutoChannel>();
+            var okRegions = new HashSet<string>();
+
+            var regionIndex = 0;
+            foreach (var region in regions)
+            {
+                Phase = $"Fetching channels ({region.Code})";
+                progress.Report(10.0 * regionIndex++ / regions.Count);
+                try
+                {
+                    var session = await _client.GetSessionAsync(region, cfg.ClientId, true, ct).ConfigureAwait(false);
+                    var regionChannels = await _client.FetchChannelsAsync(region, session, cfg.GuideHours, ct).ConfigureAwait(false);
+                    if (cfg.UsePlutoCategories)
+                    {
+                        var (map, note) = await _client.FetchCategoriesAsync(region, session, ct).ConfigureAwait(false);
+                        var catLine = $"{region.Code}: {(map == null ? "category list not available (" + note + "), using each channel's own category" : note)}";
+                        run.CategoryNote = run.CategoryNote == null ? catLine : run.CategoryNote + "\n" + catLine;
+                        if (map != null)
+                        {
+                            foreach (var ch in regionChannels)
+                            {
+                                if (map.TryGetValue(ch.PlutoId, out var cat))
+                                {
+                                    ch.Group = cat;
+                                }
+                            }
+                        }
+                    }
+
+                    fetched.AddRange(regionChannels);
+                    okRegions.Add(region.Code);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(ex, "Could not fetch Pluto channels for region {Region}", region.Code);
+                    var failLine = $"Region '{region.Code}' failed: {ex.Message}";
+                    run.Note = run.Note == null ? failLine : run.Note + "; " + failLine;
+                }
+            }
+
+            // Keep the previous list for any region that failed so a blip does not empty the lineup.
+            var configured = regions.Select(r => r.Code).ToHashSet();
+            fetched.AddRange(_store.GetChannels().Where(c => configured.Contains(c.Region) && !okRegions.Contains(c.Region)));
+
+            if (fetched.Count == 0)
+            {
+                run.Finished = DateTimeOffset.UtcNow;
+                run.Note ??= "No channels returned by Pluto.";
+                _store.SetRun(run);
+                return;
+            }
+
+            _store.ReplaceChannels(fetched, cfg);
+            run.Channels = fetched.Count;
+            progress?.Report(10);
+
+            if (runHealthChecks && cfg.HealthChecksEnabled)
+            {
+                Phase = "Checking streams";
+                var included = _store.GetNumbered(cfg).Where(v => v.Included).Select(v => v.Channel).ToList();
+                if (included.Count > 0)
+                {
+                    await RunHealthChecksAsync(included, regions, run, progress, ct).ConfigureAwait(false);
+                }
+            }
+
+            run.Finished = DateTimeOffset.UtcNow;
+            _store.SetRun(run);
+            Phase = string.Empty;
+            progress?.Report(100);
+            _logger.LogInformation(
+                "Pluto refresh done: {Channels} channels, {Checked} checked, {Failed} failing",
+                run.Channels, run.Checked, run.Failed);
+        }
+        finally
+        {
+            Phase = string.Empty;
+            _run.Release();
+        }
+    }
+
+    private async Task RunHealthChecksAsync(
+        List<PlutoChannel> channels, List<RegionSpec> regions, RunSummary run, IProgress<double>? progress, CancellationToken ct)
+    {
+        var cfg = Plugin.Instance!.Configuration;
+        var regionMap = regions.ToDictionary(r => r.Code);
+        var results = new ConcurrentDictionary<string, (bool Ok, string? Error)>();
+        var samples = new ConcurrentDictionary<string, ConcurrentBag<string>>();
+        using var gate = new SemaphoreSlim(Math.Clamp(cfg.CheckConcurrency, 1, 16));
+        var done = 0;
+        var total = channels.Count;
+
+        await Task.WhenAll(channels.Select(async channel =>
+        {
+            await gate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (!regionMap.TryGetValue(channel.Region, out var region))
+                {
+                    return;
+                }
+
+                var trace = new StringBuilder();
+                var (ok, error) = await CheckWithRetryAsync(channel, region, cfg, trace, ct).ConfigureAwait(false);
+                var clean = error == null ? null : HealthChecker.Sanitize(error);
+                results[channel.Key] = (ok, clean);
+                if (!ok && clean != null)
+                {
+                    var bag = samples.GetOrAdd(clean, _ => new ConcurrentBag<string>());
+                    if (bag.Count < 2)
+                    {
+                        bag.Add($"### {channel.Name} ({channel.Key}) -> {clean}\n{trace}");
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "Health check skipped for {Channel}", channel.Name);
+            }
+            finally
+            {
+                gate.Release();
+                var n = Interlocked.Increment(ref done);
+                progress?.Report(10 + (90.0 * n / total));
+            }
+        })).ConfigureAwait(false);
+
+        run.Checked = results.Count;
+        run.TopErrors = results.Values
+            .Where(v => !v.Ok && v.Error != null)
+            .GroupBy(v => v.Error!)
+            .OrderByDescending(g => g.Count())
+            .Take(5)
+            .ToDictionary(g => g.Key, g => g.Count());
+        run.Samples = samples
+            .OrderByDescending(kv => results.Values.Count(v => v.Error == kv.Key))
+            .Take(5)
+            .SelectMany(kv => kv.Value)
+            .ToList();
+
+        // Empty playlists / 404s are real verdicts about a channel (Pluto lists many channels that are not
+        // available on this connection). What would point at US instead is network errors, timeouts or
+        // 401/403/429 on most channels, or ffmpeg refusing nearly every channel that otherwise looks fine.
+        var all = results.ToDictionary(k => k.Key, v => v.Value);
+        var systemic = all.Values.Count(v => !v.Ok && v.Error != null && IsSystemic(v.Error));
+        var deepFailed = all.Values.Count(v => !v.Ok && v.Error != null && v.Error.StartsWith("no decodable video", StringComparison.Ordinal));
+        var reachedDeep = deepFailed + all.Values.Count(v => v.Ok);
+
+        var unreliable = all.Count >= 10 && systemic > all.Count * 0.5;
+        if (!unreliable && cfg.DeepCheckWithFfmpeg && deepFailed >= 10 && deepFailed > reachedDeep * 0.8)
+        {
+            foreach (var key in all.Where(kv => !kv.Value.Ok && kv.Value.Error != null
+                                                && kv.Value.Error.StartsWith("no decodable video", StringComparison.Ordinal))
+                         .Select(kv => kv.Key).ToList())
+            {
+                all[key] = (true, null);
+            }
+
+            run.Note = $"ffmpeg could not decode {deepFailed} of {reachedDeep} channels whose streams otherwise look fine, so the ffmpeg result was ignored this run.";
+            _logger.LogWarning("{Note}", run.Note);
+        }
+
+        run.Failed = all.Count(r => !r.Value.Ok);
+        _store.ApplyHealth(all, !unreliable);
+        run.HealthResultsApplied = !unreliable;
+
+        if (unreliable)
+        {
+            run.Failed = results.Count(r => !r.Value.Ok);
+            run.Note = $"{systemic} of {all.Count} checks hit network/authorisation errors - looks like a connection or session problem, so channels were NOT hidden.";
+            _logger.LogWarning(
+                "{Note} Most common problems: {Errors}",
+                run.Note,
+                string.Join("; ", run.TopErrors.Select(e => $"{e.Key} x{e.Value}")));
+        }
+    }
+
+    /// <summary>
+    /// Each check uses its own fresh Pluto session, and "empty playlist"-type answers get one more try:
+    /// Pluto sometimes answers a channel with an empty playlist and serves it normally a minute later.
+    /// </summary>
+    private async Task<(bool Ok, string? Error)> CheckWithRetryAsync(
+        PlutoChannel channel, RegionSpec region, PluginConfiguration cfg, StringBuilder trace, CancellationToken ct)
+    {
+        try
+        {
+            var session = await _client.OpenSessionAsync(region, cfg.ClientId, ct).ConfigureAwait(false);
+            var result = await _checker.CheckAsync(channel, session, cfg, ct, trace).ConfigureAwait(false);
+            if (!result.Ok && result.Error != null && IsRetryable(result.Error))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
+                trace.AppendLine("--- first attempt: " + result.Error + " -> retrying with a fresh session ---");
+                session = await _client.OpenSessionAsync(region, cfg.ClientId, ct).ConfigureAwait(false);
+                result = await _checker.CheckAsync(channel, session, cfg, ct, trace).ConfigureAwait(false);
+            }
+
+            return result;
+        }
+        catch (HttpRequestException ex)
+        {
+            return (false, "network error: " + ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return (false, "session error: " + ex.Message);
+        }
+    }
+
+    private static bool IsRetryable(string error) =>
+        error.StartsWith("playlist has no segments", StringComparison.Ordinal)
+        || error == "timed out"
+        || error.StartsWith("network error", StringComparison.Ordinal)
+        || error.StartsWith("HTTP 5", StringComparison.Ordinal);
+
+    private static bool IsSystemic(string error) =>
+        error.StartsWith("network error", StringComparison.Ordinal)
+        || error.StartsWith("session error", StringComparison.Ordinal)
+        || error == "timed out"
+        || error.StartsWith("HTTP 401", StringComparison.Ordinal)
+        || error.StartsWith("HTTP 403", StringComparison.Ordinal)
+        || error.StartsWith("HTTP 429", StringComparison.Ordinal);
+}

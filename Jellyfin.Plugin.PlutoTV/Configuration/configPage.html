@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Pluto TV</title>
+</head>
+<body>
+<div id="PlutoConfigPage" data-role="page" class="page type-interior pluginConfigurationPage"
+     data-require="emby-input,emby-button,emby-select,emby-checkbox">
+    <style>
+        #PlutoConfigPage .ptv-tabs { display: flex; flex-wrap: wrap; gap: .25em; margin: 0 0 1.2em; border-bottom: 1px solid rgba(128,128,128,.4); }
+        #PlutoConfigPage .ptv-tab { background: none; border: 0; border-bottom: 3px solid transparent; color: inherit; opacity: .7;
+            padding: .7em 1.1em; font-size: 1em; cursor: pointer; }
+        #PlutoConfigPage .ptv-tab.active { opacity: 1; border-bottom-color: #00a4dc; font-weight: 600; }
+        #PlutoConfigPage .ptv-panel { display: none; }
+        #PlutoConfigPage .ptv-panel.active { display: block; }
+        #PlutoConfigPage .ptv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 1em; margin-bottom: 1em; }
+        #PlutoConfigPage .ptv-progress { flex: 1 1 260px; min-width: 200px; }
+        #PlutoConfigPage .ptv-track { height: 10px; border-radius: 5px; background: rgba(128,128,128,.3); overflow: hidden; }
+        #PlutoConfigPage .ptv-fill { height: 100%; width: 0; background: #00a4dc; transition: width .4s; }
+        #PlutoConfigPage .ptv-progress-text { font-size: .9em; opacity: .8; margin-top: .3em; min-height: 1.2em; }
+        #PlutoConfigPage table.ptv-table { width: 100%; border-collapse: collapse; }
+        #PlutoConfigPage .ptv-table th, #PlutoConfigPage .ptv-table td { text-align: left; padding: .45em .6em; vertical-align: middle; }
+        #PlutoConfigPage .ptv-table thead tr.ptv-head th { cursor: pointer; white-space: nowrap; user-select: none; border-bottom: 1px solid rgba(128,128,128,.5); }
+        #PlutoConfigPage .ptv-table tbody tr { border-bottom: 1px solid rgba(128,128,128,.2); }
+        #PlutoConfigPage .ptv-table tbody tr:hover { background: rgba(128,128,128,.12); }
+        #PlutoConfigPage .ptv-filter input, #PlutoConfigPage .ptv-filter select { width: 100%; box-sizing: border-box; padding: .35em; font-size: .9em;
+            background: rgba(128,128,128,.15); color: inherit; border: 1px solid rgba(128,128,128,.4); border-radius: 3px; }
+        #PlutoConfigPage .ptv-filter select option { color: #000; }
+        #PlutoConfigPage .ptv-logo { width: 64px; height: 36px; border-radius: 3px; background: rgba(128,128,128,.3);
+            display: flex; align-items: center; justify-content: center; overflow: hidden; }
+        #PlutoConfigPage .ptv-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+        #PlutoConfigPage .ptv-pill { display: inline-block; padding: .1em .65em; border-radius: 1em; font-size: .85em; white-space: nowrap; }
+        #PlutoConfigPage .ptv-pill.ok { background: rgba(60,180,90,.25); }
+        #PlutoConfigPage .ptv-pill.bad { background: rgba(220,70,70,.3); }
+        #PlutoConfigPage .ptv-pill.warn { background: rgba(230,170,40,.3); }
+        #PlutoConfigPage .ptv-pill.none { background: rgba(128,128,128,.3); }
+        #PlutoConfigPage .ptv-err { font-size: .85em; opacity: .8; max-width: 28em; }
+        #PlutoConfigPage .ptv-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .8em; margin-top: .8em; }
+        #PlutoConfigPage .ptv-pager button { padding: .4em .9em; }
+        #PlutoConfigPage .ptv-log { background: rgba(255,255,255,.07); color: inherit; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em;
+            padding: .6em .8em; border: 1px solid rgba(255,255,255,.2); border-radius: .2em; white-space: pre-wrap; margin: 0 0 1em; width: 100%; box-sizing: border-box; }
+        #PlutoConfigPage textarea.ptv-log { height: calc(100vh - 380px); min-height: 320px; resize: vertical; }
+        #PlutoConfigPage textarea.ptv-area { width: 100%; box-sizing: border-box; background: rgba(255,255,255,.07); color: inherit;
+            border: 1px solid rgba(255,255,255,.2); border-radius: .2em; padding: .6em .8em; font: inherit; line-height: 1.4; resize: vertical; margin: .4em 0 .3em; }
+        #PlutoConfigPage textarea.ptv-area:focus { outline: none; border-color: #00a4dc; }
+        #PlutoConfigPage textarea.ptv-area::placeholder { color: rgba(255,255,255,.4); }
+        #PlutoConfigPage .ptv-sub { font-size: .9em; opacity: .75; }
+    </style>
+    <div data-role="content">
+        <div class="content-primary">
+            <h2>Pluto TV</h2>
+
+            <div class="ptv-tabs" role="tablist">
+                <button type="button" class="ptv-tab active" data-tab="channels">Channels</button>
+                <button type="button" class="ptv-tab" data-tab="lineup">Lineup</button>
+                <button type="button" class="ptv-tab" data-tab="health">Stream checks</button>
+                <button type="button" class="ptv-tab" data-tab="sources">Data sources</button>
+                <button type="button" class="ptv-tab" data-tab="livetv">Live TV setup</button>
+                <button type="button" class="ptv-tab" data-tab="log">Log</button>
+            </div>
+
+            <!-- ============ Channels ============ -->
+            <div class="ptv-panel active" data-panel="channels">
+                <div class="ptv-bar">
+                    <button id="btnRefresh" is="emby-button" type="button" class="raised button-submit">
+                        <span>Refresh channels and check streams now</span>
+                    </button>
+                    <div class="ptv-progress">
+                        <div class="ptv-track"><div id="progressFill" class="ptv-fill"></div></div>
+                        <div id="progressText" class="ptv-progress-text"></div>
+                    </div>
+                </div>
+                <div id="actionMessage" class="fieldDescription"></div>
+                <div id="countLine" style="font-size:1.15em;font-weight:600;margin:.3em 0 .2em"></div>
+                <div id="summaryLine" class="ptv-sub" style="margin-bottom:.8em"></div>
+                <div class="ptv-bar" style="margin-bottom:.6em">
+                    <button id="btnIncludeShown" is="emby-button" type="button" class="raised"><span>Include all shown</span></button>
+                    <button id="btnExcludeShown" is="emby-button" type="button" class="raised"><span>Exclude all shown</span></button>
+                    <button id="btnResetShown" is="emby-button" type="button" class="raised"><span>Follow filters for shown</span></button>
+                    <span class="ptv-sub">Ticked channels are checked and sent to Jellyfin. Changes apply on the next refresh.</span>
+                </div>
+
+                <div style="overflow-x:auto">
+                    <table class="ptv-table">
+                        <thead>
+                            <tr class="ptv-head">
+                                <th data-sort="Included" title="Include in the checked and exported lineup">&#10003;<span class="arrow"></span></th>
+                                <th style="cursor:default"></th>
+                                <th data-sort="Number">#<span class="arrow"></span></th>
+                                <th data-sort="Name">Channel<span class="arrow"></span></th>
+                                <th data-sort="Region">Region<span class="arrow"></span></th>
+                                <th data-sort="Group">Group<span class="arrow"></span></th>
+                                <th data-sort="State">Status<span class="arrow"></span></th>
+                                <th data-sort="Error">Last problem<span class="arrow"></span></th>
+                            </tr>
+                            <tr class="ptv-filter">
+                                <th></th>
+                                <th></th>
+                                <th><input id="fNumber" type="text" placeholder="#" style="min-width:3.5em" /></th>
+                                <th><input id="fName" type="text" placeholder="Filter name" /></th>
+                                <th><select id="fRegion"></select></th>
+                                <th><select id="fGroup"></select></th>
+                                <th><select id="fState"></select></th>
+                                <th><input id="fError" type="text" placeholder="Filter problem" /></th>
+                            </tr>
+                        </thead>
+                        <tbody id="channelRows"></tbody>
+                    </table>
+                </div>
+                <div class="ptv-pager">
+                    <span id="pageInfo" class="ptv-sub"></span>
+                    <label class="ptv-sub">Rows per page
+                        <select id="pageSize" style="background:rgba(128,128,128,.15);color:inherit;border:1px solid rgba(128,128,128,.4);padding:.3em">
+                            <option>10</option><option selected>25</option><option>50</option><option>100</option>
+                        </select>
+                    </label>
+                    <button id="btnPrev" is="emby-button" type="button" class="raised"><span>&lsaquo; Prev</span></button>
+                    <button id="btnNext" is="emby-button" type="button" class="raised"><span>Next &rsaquo;</span></button>
+                </div>
+            </div>
+
+            <form id="PlutoConfigForm">
+                <!-- ============ Lineup ============ -->
+                <div class="ptv-panel" data-panel="lineup">
+                    <fieldset class="verticalSection">
+                        <legend>Regions</legend>
+                        <div class="inputContainer">
+                            <label for="Regions" style="display:block">Your regions - included by default (one per line: <code>code</code> or <code>code,ip-address</code>)</label>
+                            <textarea id="Regions" class="ptv-area" rows="4"></textarea>
+                            <div class="fieldDescription">
+                                <code>local</code> uses this server's own location. For another country use an IP address located
+                                there, e.g. <code>gb,81.2.69.142</code>.
+                            </div>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="GuideHours">Hours of guide data</label>
+                            <input id="GuideHours" is="emby-input" type="number" min="1" max="72" />
+                        </div>
+                    </fieldset>
+
+                    <fieldset class="verticalSection">
+                        <legend>All regions</legend>
+                        <label class="emby-checkbox-label"><input id="FetchAllRegions" type="checkbox" is="emby-checkbox" /><span>Also list the channels of every known region (shown as Available)</span></label>
+                        <div class="fieldDescription">
+                            Channels outside your regions above are listed but not checked or sent to Jellyfin until you tick them in the Channels tab.
+                            The list of regions is on the Data sources tab.
+                        </div>
+                    </fieldset>
+
+                    <fieldset class="verticalSection">
+                        <legend>Groups (categories)</legend>
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="GroupBy">Group channels by</label>
+                            <select id="GroupBy" is="emby-select">
+                                <option value="genre">Category (Movies, Sports, Kids...)</option>
+                                <option value="region">Region</option>
+                            </select>
+                        </div>
+                        <label class="emby-checkbox-label"><input id="UsePlutoCategories" type="checkbox" is="emby-checkbox" /><span>Use Pluto's own category lists (recommended)</span></label>
+                        <div class="fieldDescription">Applied on the next refresh. The Log tab says whether Pluto's list could be read.</div>
+                        <div class="inputContainer">
+                            <label for="CategoryRules" style="display:block">Manual group overrides (one per line: <code>regex =&gt; Group name</code>)</label>
+                            <textarea id="CategoryRules" class="ptv-area" rows="6" style="font-family:monospace"
+                                placeholder="(?i)^(Mayday|Wildest|Naked Science) =&gt; Documentaries&#10;(?i)tennis|snooker|rugby =&gt; Sports"></textarea>
+                            <div class="fieldDescription">
+                                The regex is matched against the channel name; the first matching line wins and beats Pluto's category.
+                                Takes effect immediately for the playlist (Jellyfin picks it up on its next channel refresh).
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <fieldset class="verticalSection">
+                        <legend>Filters and numbering</legend>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="ExcludeGroups">Exclude groups (regex)</label>
+                            <input id="ExcludeGroups" is="emby-input" type="text" placeholder="(News|Español)" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="ExcludeChannels">Exclude channels (regex)</label>
+                            <input id="ExcludeChannels" is="emby-input" type="text" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="ChannelNumberStart">Start channel numbers at (0 = keep Pluto's numbers)</label>
+                            <input id="ChannelNumberStart" is="emby-input" type="number" min="0" />
+                        </div>
+                    </fieldset>
+                    <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+                </div>
+
+                <!-- ============ Stream checks ============ -->
+                <div class="ptv-panel" data-panel="health">
+                    <fieldset class="verticalSection">
+                        <legend>Stream health checks</legend>
+                        <label class="emby-checkbox-label"><input id="HealthChecksEnabled" type="checkbox" is="emby-checkbox" /><span>Check that channels are streaming</span></label>
+                        <label class="emby-checkbox-label"><input id="TreatEndlistAsFailure" type="checkbox" is="emby-checkbox" /><span>Treat a finished/looping "not available" playlist as a failure</span></label>
+                        <label class="emby-checkbox-label"><input id="ExcludeFailingChannels" type="checkbox" is="emby-checkbox" /><span>Hide channels that keep failing</span></label>
+                        <label class="emby-checkbox-label"><input id="DeepCheckWithFfmpeg" type="checkbox" is="emby-checkbox" /><span>Also run ffmpeg on each stream (experimental - fails on Pluto's encrypted streams, leave off)</span></label>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="FailureThreshold">Hide after this many failed checks in a row</label>
+                            <input id="FailureThreshold" is="emby-input" type="number" min="1" max="20" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="CheckConcurrency">Channels checked at once</label>
+                            <input id="CheckConcurrency" is="emby-input" type="number" min="1" max="16" />
+                        </div>
+                        <div class="fieldDescription">
+                            Checks run with the scheduled task "Refresh Pluto TV channels and check streams"
+                            (Dashboard &gt; Scheduled Tasks), at startup and every 6 hours. Hidden channels are still re-checked and come back automatically when they work again.
+                        </div>
+                    </fieldset>
+                    <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+                </div>
+
+                <!-- ============ Data sources ============ -->
+                <div class="ptv-panel" data-panel="sources">
+                    <fieldset class="verticalSection">
+                        <legend>Where the data comes from</legend>
+                        <div class="fieldDescription">
+                            These are the Pluto TV web addresses the plugin reads. Leave a field blank to use the built-in default
+                            (shown in grey). Change them only if Pluto moves or renames something. Use <b>Test sources</b> to check
+                            the saved values work before the next scheduled run.
+                        </div>
+                        <div class="inputContainer">
+                            <label for="KnownRegions" style="display:block">Known regions to list (one <code>code,ip-address</code> per line; an IP address located in that country)</label>
+                            <textarea id="KnownRegions" class="ptv-area" rows="8" style="font-family:monospace"></textarea>
+                            <div class="fieldDescription">Used when "Also list the channels of every known region" is on. These addresses come from the old scraper's configuration and may stop working over time.</div>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="BootUrl">Session endpoint (gives the access token and stream server)</label>
+                            <input id="BootUrl" is="emby-input" type="text" />
+                        </div>
+                        <div class="inputContainer">
+                            <label for="BootParameters" style="display:block">Session parameters (one <code>name=value</code> per line; <code>clientID</code> is added automatically)</label>
+                            <textarea id="BootParameters" class="ptv-area" rows="8" style="font-family:monospace"></textarea>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="ChannelsUrl">Channel list with guide (start/stop times are added)</label>
+                            <input id="ChannelsUrl" is="emby-input" type="text" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="GuideChannelsUrl">Fallback channel list (used if the one above returns nothing; no guide data)</label>
+                            <input id="GuideChannelsUrl" is="emby-input" type="text" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="CategoriesUrl">Category lists (Movies, Kids, Sports...)</label>
+                            <input id="CategoriesUrl" is="emby-input" type="text" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="StreamTemplate">Stream address pattern</label>
+                            <input id="StreamTemplate" is="emby-input" type="text" />
+                            <div class="fieldDescription">Placeholders: <code>{host}</code> (stream server from the session), <code>{id}</code> (channel id) and <code>{query}</code> (session parameters and token). <code>{host}</code> and <code>{id}</code> are required.</div>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="UserAgent">Browser identification (User-Agent)</label>
+                            <input id="UserAgent" is="emby-input" type="text" />
+                        </div>
+                        <button id="btnTestSources" is="emby-button" type="button" class="raised block"><span>Test saved sources</span></button>
+                        <button id="btnResetSources" is="emby-button" type="button" class="raised block"><span>Restore defaults (then Save)</span></button>
+                        <pre id="testResult" class="ptv-log" style="display:none"></pre>
+                    </fieldset>
+                    <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+                </div>
+
+                <!-- ============ Live TV setup ============ -->
+                <div class="ptv-panel" data-panel="livetv">
+                    <fieldset class="verticalSection">
+                        <legend>Live TV setup</legend>
+                        <div class="fieldDescription">
+                            Click <b>Add to Live TV</b> once. It creates the M3U tuner and XMLTV guide entries in Jellyfin for you.
+                            The stream links always carry a fresh Pluto token, so nothing needs re-importing.
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="PlaylistUrl">Playlist (M3U) URL</label>
+                            <input id="PlaylistUrl" is="emby-input" type="text" readonly />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="GuideUrl">Guide (XMLTV) URL</label>
+                            <input id="GuideUrl" is="emby-input" type="text" readonly />
+                        </div>
+                        <button id="btnRegister" is="emby-button" type="button" class="raised block">
+                            <span>Add to Live TV</span>
+                        </button>
+                        <div id="registerMessage" class="fieldDescription"></div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="ServerBaseUrl">Server URL override (optional)</label>
+                            <input id="ServerBaseUrl" is="emby-input" type="text" placeholder="http://127.0.0.1:8096" />
+                            <div class="fieldDescription">Only needed if Jellyfin cannot reach itself on the address you use in the browser.</div>
+                        </div>
+                    </fieldset>
+                    <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+                </div>
+            </form>
+
+            <!-- ============ Log ============ -->
+            <div class="ptv-panel" data-panel="log">
+                <fieldset class="verticalSection">
+                    <legend>Last run</legend>
+                    <pre id="runSummary" class="ptv-log" style="margin:0"></pre>
+                </fieldset>
+                <fieldset class="verticalSection" id="sampleBox" style="display:none">
+                    <legend>Diagnostic samples</legend>
+                    <div class="fieldDescription">Raw details from a few failing channels (tokens removed). Copy all of this and send it if many channels fail.</div>
+                    <textarea id="Samples" class="ptv-log" readonly></textarea>
+                </fieldset>
+            </div>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            var pluginId = 'b3c1d0a2-6f7e-4c59-9a41-2d8e5f7a1c33';
+            var page = document.querySelector('#PlutoConfigPage');
+            var STATE_LABEL = { working: 'Working', hidden: 'Hidden', available: 'Available', failing: 'Failing', pending: 'Pending check' };
+            var STATE_CLASS = { working: 'ok', hidden: 'bad', available: 'none', failing: 'warn', pending: 'warn' };
+            var STATE_ORDER = ['working', 'hidden', 'available', 'failing', 'pending'];
+            var defaultFilterApplied = false;
+            var forceRender = false;
+            var startedSeen = true;
+            var lastShowRunning = false;
+
+            var channels = [];
+            var view = { sort: 'Number', dir: 1, page: 0, size: 25 };
+            var poll = null;
+            var pollGraceUntil = 0;
+            var lastRefreshStamp = null;
+            var wasRunning = false;
+            var iconVersion = 1;
+
+            function el(id) { return page.querySelector('#' + id); }
+            function api(path, type) {
+                return ApiClient.fetch({ url: ApiClient.getUrl(path), type: type || 'GET', dataType: 'json' });
+            }
+            function setMessage(id, text) { el(id).textContent = text || ''; }
+
+            // ---------- tabs ----------
+            function showTab(name) {
+                [].forEach.call(page.querySelectorAll('.ptv-tab'), function (t) { t.classList.toggle('active', t.getAttribute('data-tab') === name); });
+                [].forEach.call(page.querySelectorAll('.ptv-panel'), function (p) { p.classList.toggle('active', p.getAttribute('data-panel') === name); });
+                try { sessionStorage.setItem('ptvTab', name); } catch (e) { }
+            }
+            [].forEach.call(page.querySelectorAll('.ptv-tab'), function (t) {
+                t.addEventListener('click', function () { showTab(t.getAttribute('data-tab')); });
+            });
+
+            // ---------- channel table ----------
+            function stateLabel(c) { return STATE_LABEL[c.State] || c.State; }
+
+            function fillSelect(id, values, allLabel) {
+                var sel = el(id), cur = sel.value;
+                sel.innerHTML = '';
+                var o = document.createElement('option'); o.value = ''; o.textContent = allLabel; sel.appendChild(o);
+                values.forEach(function (v) {
+                    var op = document.createElement('option'); op.value = v.value; op.textContent = v.label; sel.appendChild(op);
+                });
+                sel.value = cur;
+                if (sel.value !== cur) { sel.value = ''; }
+            }
+
+            function rebuildFilterOptions() {
+                var uniq = function (f) {
+                    var seen = {}; channels.forEach(function (c) { seen[f(c)] = 1; });
+                    return Object.keys(seen).sort(function (a, b) { return a.localeCompare(b); });
+                };
+                fillSelect('fRegion', uniq(function (c) { return c.Region; }).map(function (v) { return { value: v, label: v.toUpperCase() }; }), 'All regions');
+                fillSelect('fGroup', uniq(function (c) { return c.Group; }).map(function (v) { return { value: v, label: v }; }), 'All groups');
+                var present = {};
+                channels.forEach(function (c) { present[c.State] = 1; });
+                fillSelect('fState', STATE_ORDER.filter(function (k) { return present[k]; }).map(function (k) { return { value: STATE_LABEL[k], label: STATE_LABEL[k] }; }), 'All statuses');
+            }
+
+            function filtered() {
+                var n = el('fNumber').value.trim(), name = el('fName').value.trim().toLowerCase(),
+                    region = el('fRegion').value, group = el('fGroup').value, state = el('fState').value,
+                    err = el('fError').value.trim().toLowerCase();
+                var rows = channels.filter(function (c) {
+                    if (n && String(c.Number).indexOf(n) !== 0) { return false; }
+                    if (name && c.Name.toLowerCase().indexOf(name) < 0) { return false; }
+                    if (region && c.Region !== region) { return false; }
+                    if (group && c.Group !== group) { return false; }
+                    if (state && stateLabel(c) !== state) { return false; }
+                    if (err && (c.Error || '').toLowerCase().indexOf(err) < 0) { return false; }
+                    return true;
+                });
+                var key = view.sort;
+                rows.sort(function (a, b) {
+                    var x = key === 'State' ? STATE_ORDER.indexOf(a.State) : key === 'Included' ? (a.Included ? 0 : 1) : (a[key] == null ? '' : a[key]);
+                    var y = key === 'State' ? STATE_ORDER.indexOf(b.State) : key === 'Included' ? (b.Included ? 0 : 1) : (b[key] == null ? '' : b[key]);
+                    var r = (typeof x === 'number' && typeof y === 'number') ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' });
+                    return (r || (a.Number - b.Number) || a.Name.localeCompare(b.Name)) * view.dir;
+                });
+                return rows;
+            }
+
+            function renderTable() {
+                var rows = filtered();
+                var pages = Math.max(1, Math.ceil(rows.length / view.size));
+                if (view.page >= pages) { view.page = pages - 1; }
+                var from = view.page * view.size;
+                var body = el('channelRows');
+                body.innerHTML = '';
+                rows.slice(from, from + view.size).forEach(function (c) {
+                    var tr = document.createElement('tr');
+                    if (!c.Included) { tr.style.opacity = '0.7'; }
+                    var chkTd = document.createElement('td');
+                    var chk = document.createElement('input');
+                    chk.type = 'checkbox'; chk.checked = !!c.Included;
+                    chk.title = c.Overridden ? 'Set by hand' : 'Follows your region and filter settings';
+                    chk.style.width = '1.3em'; chk.style.height = '1.3em'; chk.style.cursor = 'pointer';
+                    chk.addEventListener('change', function () { selectKeys([c.Key], chk.checked); });
+                    chkTd.appendChild(chk); tr.appendChild(chkTd);
+                    var logoTd = document.createElement('td');
+                    var box = document.createElement('div'); box.className = 'ptv-logo';
+                    var img = document.createElement('img');
+                    var generated = ApiClient.getUrl('PlutoTV/icon/' + encodeURIComponent(c.Key) + '.png?v=' + iconVersion);
+                    img.loading = 'lazy'; img.alt = ''; img.referrerPolicy = 'no-referrer';
+                    img.onerror = function () { if (img.src !== generated) { img.src = generated; } else { img.style.display = 'none'; } };
+                    img.src = c.Logo || generated;
+                    box.appendChild(img);
+                    logoTd.appendChild(box); tr.appendChild(logoTd);
+
+                    function cell(text) { var td = document.createElement('td'); td.textContent = text; tr.appendChild(td); return td; }
+                    cell(c.Number);
+                    var nameTd = cell(c.Name);
+                    if (c.Summary) { nameTd.title = c.Summary; }
+                    cell(c.Region.toUpperCase());
+                    cell(c.Group);
+                    var st = document.createElement('td');
+                    var pill = document.createElement('span');
+                    pill.className = 'ptv-pill ' + (STATE_CLASS[c.State] || 'none');
+                    pill.textContent = stateLabel(c);
+                    st.appendChild(pill); tr.appendChild(st);
+                    var e = cell(c.Error || ''); e.className = 'ptv-err';
+                    body.appendChild(tr);
+                });
+                if (!rows.length) {
+                    var tr = document.createElement('tr'), td = document.createElement('td');
+                    td.colSpan = 8; td.textContent = channels.length ? 'No channels match the filters.' : 'No channels yet - click "Refresh channels and check streams now".';
+                    tr.appendChild(td); body.appendChild(tr);
+                }
+                el('pageInfo').textContent = rows.length ? ((from + 1) + '-' + Math.min(from + view.size, rows.length) + ' of ' + rows.length +
+                    (rows.length !== channels.length ? ' (filtered from ' + channels.length + ')' : '')) : '0 channels';
+                el('btnPrev').disabled = view.page === 0;
+                el('btnNext').disabled = view.page >= pages - 1;
+                [].forEach.call(page.querySelectorAll('th[data-sort]'), function (th) {
+                    th.querySelector('.arrow').textContent = th.getAttribute('data-sort') === view.sort ? (view.dir > 0 ? ' ▲' : ' ▼') : '';
+                });
+            }
+
+            [].forEach.call(page.querySelectorAll('th[data-sort]'), function (th) {
+                th.addEventListener('click', function () {
+                    var k = th.getAttribute('data-sort');
+                    if (view.sort === k) { view.dir = -view.dir; } else { view.sort = k; view.dir = 1; }
+                    view.page = 0; renderTable();
+                });
+            });
+            ['fNumber', 'fName', 'fError'].forEach(function (id) {
+                el(id).addEventListener('input', function () { view.page = 0; renderTable(); });
+            });
+            ['fRegion', 'fGroup', 'fState'].forEach(function (id) {
+                el(id).addEventListener('change', function () { view.page = 0; renderTable(); });
+            });
+            el('pageSize').addEventListener('change', function () { view.size = parseInt(el('pageSize').value, 10) || 25; view.page = 0; renderTable(); });
+            el('btnPrev').addEventListener('click', function () { if (view.page > 0) { view.page--; renderTable(); } });
+            el('btnNext').addEventListener('click', function () { view.page++; renderTable(); });
+
+            function renderCounts(running) {
+                var box = el('countLine');
+                if (running) {
+                    box.textContent = 'Refresh running. Channel checks take a few minutes.';
+                    return;
+                }
+                var n = {};
+                channels.forEach(function (c) { n[c.State] = (n[c.State] || 0) + 1; });
+                var text = (n.working || 0) + ' channels Working, ' + (n.hidden || 0) + ' Hidden and ' + (n.available || 0) + ' Available';
+                var extra = [];
+                if (n.failing) { extra.push(n.failing + ' failing'); }
+                if (n.pending) { extra.push(n.pending + ' waiting for their first check'); }
+                if (extra.length) { text += ' (plus ' + extra.join(', ') + ')'; }
+                box.textContent = text;
+            }
+
+            function selectKeys(keys, include) {
+                if (!keys.length) { return Promise.resolve(); }
+                return ApiClient.fetch({
+                    url: ApiClient.getUrl('PlutoTV/Select'), type: 'POST', dataType: 'json',
+                    data: JSON.stringify({ Keys: keys, Include: include }), contentType: 'application/json'
+                }).then(function () {
+                    setMessage('actionMessage', keys.length + ' channel' + (keys.length === 1 ? '' : 's') + ' updated. They are checked and sent to Jellyfin from the next refresh.');
+                    forceRender = true;
+                    return refreshStatus();
+                });
+            }
+
+            function shownKeys() { return filtered().map(function (c) { return c.Key; }); }
+            el('btnIncludeShown').addEventListener('click', function () { selectKeys(shownKeys(), true); });
+            el('btnExcludeShown').addEventListener('click', function () { selectKeys(shownKeys(), false); });
+            el('btnResetShown').addEventListener('click', function () { selectKeys(shownKeys(), null); });
+
+            // ---------- status / progress ----------
+            function renderStatus(status) {
+                var run = status.LastRun;
+                var parts = [];
+                if (status.LastRefresh) { parts.push('Last refresh: ' + new Date(status.LastRefresh).toLocaleString()); }
+                if (run) {
+                    parts.push(run.Channels + ' channels, ' + run.Checked + ' checked, ' + run.Failed + ' failing');
+                    if (run.Note) { parts.push(run.Note); }
+                }
+                el('summaryLine').textContent = parts.join(' - ') || 'No refresh has run yet.';
+
+                var lines = [parts.join(' - ') || 'No refresh has run yet.'];
+                if (run && run.CategoryNote) { lines.push('Categories: ' + run.CategoryNote); }
+                var te = (run && run.TopErrors) || {};
+                Object.keys(te).sort(function (a, b) { return te[b] - te[a]; }).forEach(function (k) {
+                    lines.push('Problem: ' + k + ' (' + te[k] + ' channels)');
+                });
+                el('runSummary').textContent = lines.join('\n');
+                var samples = (run && run.Samples) || [];
+                el('Samples').value = samples.join('\n\n');
+                el('sampleBox').style.display = samples.length ? '' : 'none';
+
+                iconVersion = status.IconVersion || 1;
+                var pct = Math.max(0, Math.min(100, Math.round(status.Progress || 0)));
+                if (status.Running) {
+                    el('progressFill').style.width = pct + '%';
+                    el('progressText').textContent = (status.Phase || 'Working') + ' - ' + pct + '%';
+                    el('btnRefresh').disabled = true;
+                } else {
+                    el('progressFill').style.width = '0';
+                    el('progressText').textContent = '';
+                    el('btnRefresh').disabled = false;
+                }
+
+                var stamp = String(status.LastRefresh) + '|' + (run ? run.Finished : '');
+                var changed = forceRender || stamp !== lastRefreshStamp || wasRunning !== !!status.Running || !channels.length;
+                forceRender = false;
+                lastRefreshStamp = stamp;
+                wasRunning = !!status.Running;
+                if (changed) {
+                    channels = status.Channels || [];
+                    rebuildFilterOptions();
+                    if (!defaultFilterApplied && channels.length) {
+                        defaultFilterApplied = true;
+                        if (channels.some(function (c) { return c.State === 'working'; })) { el('fState').value = STATE_LABEL.working; }
+                    }
+                    renderTable();
+                }
+                if (status.Running) { startedSeen = true; }
+                var showRunning = !!status.Running || (!startedSeen && Date.now() < pollGraceUntil);
+                if (showRunning !== lastShowRunning) { setMessage('actionMessage', ''); lastShowRunning = showRunning; }
+                renderCounts(showRunning);
+
+                var graceActive = Date.now() < pollGraceUntil;
+                if ((status.Running || graceActive) && !poll) {
+                    poll = setInterval(refreshStatus, 2000);
+                } else if (!status.Running && !graceActive && poll) {
+                    clearInterval(poll); poll = null;
+                }
+            }
+
+            function refreshStatus() { return api('PlutoTV/Status').then(renderStatus); }
+
+            // ---------- settings ----------
+            var sourceFields = ['KnownRegions', 'BootUrl', 'BootParameters', 'ChannelsUrl', 'GuideChannelsUrl', 'CategoriesUrl', 'StreamTemplate', 'UserAgent'];
+            var textFields = ['Regions', 'ServerBaseUrl', 'GroupBy', 'ExcludeGroups', 'ExcludeChannels', 'CategoryRules'].concat(sourceFields);
+            var numFields = { ChannelNumberStart: 0, GuideHours: 24, FailureThreshold: 2, CheckConcurrency: 4 };
+            var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions'];
+
+            function loadConfig() {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    textFields.forEach(function (f) { el(f).value = c[f] || (f === 'GroupBy' ? 'genre' : f === 'Regions' ? 'local' : ''); });
+                    Object.keys(numFields).forEach(function (f) { el(f).value = c[f]; });
+                    boolFields.forEach(function (f) { el(f).checked = !!c[f]; });
+                    Dashboard.hideLoadingMsg();
+                    return api('PlutoTV/Defaults');
+                }).then(function (d) {
+                    sourceFields.forEach(function (f) { el(f).placeholder = d[f] || ''; });
+                    return api('PlutoTV/Urls');
+                }).then(function (u) {
+                    el('PlaylistUrl').value = u.Playlist;
+                    el('GuideUrl').value = u.Guide;
+                    return refreshStatus();
+                });
+            }
+
+            el('PlutoConfigForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    textFields.forEach(function (f) { c[f] = el(f).value; });
+                    Object.keys(numFields).forEach(function (f) {
+                        var n = parseInt(el(f).value, 10);
+                        c[f] = isNaN(n) ? numFields[f] : n;
+                    });
+                    boolFields.forEach(function (f) { c[f] = el(f).checked; });
+                    ApiClient.updatePluginConfiguration(pluginId, c).then(function (result) {
+                        Dashboard.processPluginConfigurationUpdateResult(result);
+                        loadConfig();
+                    });
+                });
+                return false;
+            });
+
+            el('btnRefresh').addEventListener('click', function () {
+                setMessage('actionMessage', '');
+                pollGraceUntil = Date.now() + 30000;
+                startedSeen = false;
+                renderCounts(true);
+                if (!poll) { poll = setInterval(refreshStatus, 2000); }
+                el('progressText').textContent = 'Starting...';
+                api('PlutoTV/Refresh', 'POST').then(function (r) {
+                    setTimeout(refreshStatus, 1000);
+                });
+            });
+
+            el('btnResetSources').addEventListener('click', function () {
+                sourceFields.forEach(function (f) { el(f).value = ''; });
+                var box = el('testResult');
+                box.style.display = '';
+                box.textContent = 'Fields cleared - click Save to go back to the built-in defaults.';
+            });
+
+            el('btnTestSources').addEventListener('click', function () {
+                var box = el('testResult');
+                box.style.display = '';
+                box.textContent = 'Testing...';
+                api('PlutoTV/TestSources', 'POST').then(function (r) {
+                    box.textContent = (r.Ok ? 'All good.\n' : 'Problem found.\n') + r.Lines.join('\n');
+                }, function () {
+                    box.textContent = 'The test could not run. Check the Jellyfin log.';
+                });
+            });
+
+            el('btnRegister').addEventListener('click', function () {
+                setMessage('registerMessage', '');
+                api('PlutoTV/Register', 'POST').then(function (r) {
+                    setMessage('registerMessage', r.Message);
+                }, function () {
+                    setMessage('registerMessage', 'Could not update Live TV settings automatically. Add the two URLs above manually under Dashboard > Live TV.');
+                });
+            });
+
+            page.addEventListener('pageshow', function () {
+                var tab = 'channels';
+                try { tab = sessionStorage.getItem('ptvTab') || 'channels'; } catch (e) { }
+                showTab(tab);
+                loadConfig();
+            });
+            page.addEventListener('pagehide', function () {
+                if (poll) { clearInterval(poll); poll = null; }
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>

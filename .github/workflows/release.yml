@@ -1,0 +1,72 @@
+name: Release
+
+# Push a tag like v1.1.0 to build the plugin, publish a GitHub release and update manifest.json.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Skip if this release was already published by hand
+        id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 20
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "A release for $GITHUB_REF_NAME already exists; nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.exists.outputs.skip != 'true'
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Work out the version
+        if: steps.exists.outputs.skip != 'true'
+        id: v
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          # v1.2.3 -> 1.2.3.0 ; v1.2.3.4 stays as it is
+          case "$(echo "$tag" | tr -cd '.' | wc -c)" in
+            2) version="$tag.0" ;;
+            3) version="$tag" ;;
+            *) echo "Tag must look like v1.2.3 or v1.2.3.4"; exit 1 ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        if: steps.exists.outputs.skip != 'true'
+        run: ./build.sh "${{ steps.v.outputs.version }}"
+
+      - name: Create the GitHub release
+        if: steps.exists.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "dist/pluto-tv_${{ steps.v.outputs.version }}.zip" \
+            --title "Pluto TV ${{ steps.v.outputs.version }}" --generate-notes
+
+      - name: Update manifest.json on main
+        if: steps.exists.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch origin main
+          git checkout -B main origin/main
+          python3 scripts/update_manifest.py "${{ steps.v.outputs.version }}" \
+            "dist/pluto-tv_${{ steps.v.outputs.version }}.zip" "Release $GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" --tag "$GITHUB_REF_NAME"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          git commit -m "Add version ${{ steps.v.outputs.version }} to the plugin manifest"
+          git push origin main

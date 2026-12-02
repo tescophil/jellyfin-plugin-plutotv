@@ -1,0 +1,14 @@
+---
+name: "Pluto TV"
+guid: "b3c1d0a2-6f7e-4c59-9a41-2d8e5f7a1c33"
+version: "1.0.0.0"
+targetAbi: "12.0.0.0"
+framework: "net10.0"
+owner: "tescophil"
+overview: "Pluto TV live channels and guide for Live TV, with automatic stream health checks."
+description: >
+  Replaces pluto_tv_scraper + Docker. Fetches Pluto TV channels and guide data directly inside Jellyfin,
+  serves the M3U/XMLTV, keeps stream tokens fresh, and hides channels that are not really streaming video.
+category: "LiveTV"
+artifacts:
+  - "Jellyfin.Plugin.PlutoTV.dll"

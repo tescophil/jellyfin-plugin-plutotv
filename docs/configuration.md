@@ -1,0 +1,77 @@
+# Configuration
+
+Everything is under **Dashboard > Plugins > Pluto TV**. The **Save** button on any settings tab saves all of them.
+
+## Channels tab
+
+The day-to-day view. It is a table of every channel Pluto lists.
+
+- **Refresh channels and check streams now** starts the same job as the scheduled task, with a progress bar.
+  While it runs, the line below the button says so; afterwards it shows the totals, for example
+  *"192 channels Working, 1 Hidden and 1417 Available"*.
+- **Tick box** (first column): include the channel in the checked and exported lineup. A channel you tick or
+  untick by hand stays that way. Channels you have not touched follow your region and exclusion settings.
+  Changes apply from the next refresh, and a newly ticked channel shows as *Pending check* until then.
+- **Include all shown / Exclude all shown / Follow filters for shown**: apply to every channel that matches the
+  current table filters (across all pages, not just the visible page). *Follow filters* removes your hand choice
+  so the channel goes back to following the settings.
+- **Sorting:** click a column heading. **Filtering:** the boxes under the headings. The Status filter starts on
+  *Working*.
+- **Rows per page** and Prev/Next paginate the list.
+- Hover a channel name for Pluto's description of it. **Last problem** shows why a channel is failing or hidden.
+
+## Lineup tab
+
+| Setting | What it does |
+| --- | --- |
+| Your regions | One per line: `code` or `code,ip-address`. These regions are always fetched and their channels are ticked by default. `local` uses the server's own location. For another country use an IP address located there, for example `gb,81.2.69.142`. |
+| Hours of guide data | How much guide data to fetch for ticked channels (1-72). |
+| Also list the channels of every known region | Fetches the other regions too, so you can see and tick their channels (shown as *Available*). Switch off to fetch only your own regions. The list of regions is on the *Data sources* tab. |
+| Group channels by | Category (Movies, Sports, Kids...) or region. |
+| Use Pluto's own category lists | Replaces the per-channel category with Pluto's category lists. Recommended. |
+| Manual group overrides | One `regex => Group name` per line. The regex is matched against the channel name; the first match wins. Example: `(?i)^(Mayday\|Wildest) => Documentaries`. |
+| Exclude groups / Exclude channels | Regexes. Matching channels are not ticked by default (you can still tick them by hand). |
+| Start channel numbers at | `0` keeps Pluto's numbers; otherwise ticked channels are numbered from this value in order. |
+
+## Stream checks tab
+
+| Setting | What it does |
+| --- | --- |
+| Check that channels are streaming | Turns the health checks on or off. Off means every ticked channel is exported unchecked. |
+| Treat a finished/looping "not available" playlist as a failure | Pluto serves a finished playlist for channels it cannot provide. Leave on. |
+| Hide channels that keep failing | Failing channels are left out of Jellyfin. If off, they stay in the lineup. |
+| Hide after this many failed checks in a row | Default 2. An empty or missing playlist counts as a definite failure straight away. |
+| Channels checked at once | Default 4. Raise carefully; Pluto may rate-limit. |
+| Also run ffmpeg on each stream | Experimental. Currently fails on Pluto's encrypted streams. Leave off. |
+
+## Data sources tab
+
+Where the data comes from. Leave a field blank to use the built-in default (shown in grey).
+
+| Setting | Default |
+| --- | --- |
+| Known regions | `es`, `us`, `uk`, `fr`, `de`, `it`, `br`, `ca`, each with an IP address located in that country |
+| Session endpoint | `https://boot.pluto.tv/v4/start` |
+| Session parameters | `name=value` lines describing the web player (`appName=web`, ...) |
+| Channel list with guide | `https://api.pluto.tv/v2/channels` |
+| Fallback channel list | `https://service-channels.clusters.pluto.tv/v2/guide/channels` |
+| Category lists | `https://service-channels.clusters.pluto.tv/v2/guide/categories` |
+| Stream address pattern | `{host}/v2/stitch/hls/channel/{id}/master.m3u8?{query}` |
+| User-Agent | a current desktop Chrome string |
+
+**Test saved sources** opens a session, lists channels and categories with what is currently saved and shows the
+result. **Restore defaults** clears the fields (then Save).
+
+The region IP addresses come from the older scraper's configuration. They can go out of date; if a region fails to
+load, replace its IP with a current one from that country. Changing an address helps only if the new one returns the
+same kind of data as before.
+
+## Live TV setup tab
+
+Shows the playlist and guide URLs, the **Add to Live TV** button, and a **Server URL override**. The URLs contain a
+secret access key; see [How it works](how-it-works.md#security).
+
+## Log tab
+
+The last run's summary (counts, category result, region errors), the most common failure reasons, and raw
+**diagnostic samples** from a few failing channels (tokens removed). Include these when you report a problem.
