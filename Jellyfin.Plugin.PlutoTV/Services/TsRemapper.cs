@@ -87,6 +87,12 @@ public sealed class TsRemapper
     /// <summary>Remaps one whole (decrypted) segment and writes the result to <paramref name="output"/>.</summary>
     public void Process(ReadOnlySpan<byte> input, Stream output)
     {
+        ProcessPackets(input, output);
+        FillAudio(output);
+    }
+
+    private void ProcessPackets(ReadOnlySpan<byte> input, Stream output)
+    {
         var start = input.IndexOf((byte)0x47);
         if (start < 0)
         {
@@ -144,6 +150,11 @@ public sealed class TsRemapper
             {
                 WriteTables(output);
                 _tablesDue = false;
+            }
+
+            if (newPid == AudioPid)
+            {
+                ReadAdtsHeader(packet);
             }
 
             Retime(packet, newPid == VideoPid ? _videoClock : _audioClock);
@@ -208,7 +219,7 @@ public sealed class TsRemapper
         }
 
         var started = _videoClock.Started || _audioClock.Started;
-        var join = !started || _discontinuity
+        var join = !started || _discontinuity || (a0 != null && _audioFilled)
                    || (v0 != null && _videoClock.Started && _videoClock.Jumps(vFirst!.Value))
                    || (a0 != null && _audioClock.Started && _audioClock.Jumps(a0.Value))
                    || (v0 != null && !_videoClock.Started)
@@ -253,6 +264,11 @@ public sealed class TsRemapper
             }
         }
 
+        if (a0 != null)
+        {
+            _audioFilled = false;
+        }
+
         if (v0 != null)
         {
             _videoClock.Anchor(v0.Value, vOut);
@@ -273,6 +289,127 @@ public sealed class TsRemapper
     }
 
     private const long SyncLimit = 2 * 90000;
+
+    /// <summary>Audio gaps longer than this are filled with silence.</summary>
+    private const long FillThreshold = 90000;
+
+    // Silent AAC-LC frames (1024 samples of digital silence): one channel, and two channels.
+    private static readonly byte[] SilentMono = { 0x01, 0x18, 0x20, 0x07 };
+    private static readonly byte[] SilentStereo = { 0x21, 0x10, 0x04, 0x60, 0x8C, 0x1C };
+    private static readonly int[] AdtsRates = { 96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350 };
+
+    private int _adtsRateIndex = 3; // 48 kHz until the stream says otherwise
+    private int _adtsChannels = 2;
+    private bool _audioFilled;
+
+    /// <summary>Seconds of silence written so far in place of missing audio.</summary>
+    public double SilenceFilled { get; private set; }
+
+    /// <summary>Remembers the stream's AAC sample rate and channel count, so silence can be made to match it.</summary>
+    private void ReadAdtsHeader(byte[] p)
+    {
+        if ((p[1] & 0x40) == 0)
+        {
+            return;
+        }
+
+        var adaptation = (p[3] >> 4) & 0x3;
+        var offset = adaptation == 3 ? 5 + p[4] : 4;
+        if (adaptation == 2 || offset + 9 >= PacketSize || p[offset] != 0 || p[offset + 1] != 0 || p[offset + 2] != 1)
+        {
+            return;
+        }
+
+        var at = offset + 9 + p[offset + 8];
+        if (at + 4 > PacketSize || p[at] != 0xFF || (p[at + 1] & 0xF0) != 0xF0)
+        {
+            return;
+        }
+
+        var rate = (p[at + 2] >> 2) & 0x0F;
+        if (rate < AdtsRates.Length)
+        {
+            _adtsRateIndex = rate;
+        }
+
+        _adtsChannels = ((p[at + 2] & 0x01) << 2) | (p[at + 3] >> 6);
+    }
+
+    /// <summary>
+    /// Some Pluto pieces (station bumpers, "static" utility clips) have pictures but no sound track at all. A long
+    /// stretch of video with no audio makes Jellyfin's side wait for audio and stall, so audio that has fallen
+    /// more than a second behind the video is topped up with silent AAC frames.
+    /// </summary>
+    private void FillAudio(Stream output)
+    {
+        if (!_videoClock.Started)
+        {
+            return;
+        }
+
+        var videoEnd = _videoClock.End;
+        var from = _audioClock.Started ? _audioClock.End : _videoClock.SegmentFirstOut;
+        if (videoEnd - from < FillThreshold)
+        {
+            return;
+        }
+
+        var frameTicks = 1024L * 90000 / AdtsRates[_adtsRateIndex];
+        var payload = _adtsChannels == 1 ? SilentMono : SilentStereo;
+        var channels = _adtsChannels == 1 ? 1 : 2;
+        var frameLength = 7 + payload.Length;
+        var adts = new byte[frameLength];
+        adts[0] = 0xFF;
+        adts[1] = 0xF1;
+        adts[2] = (byte)((1 << 6) | (_adtsRateIndex << 2) | (channels >> 2)); // AAC-LC
+        adts[3] = (byte)(((channels & 3) << 6) | (frameLength >> 11));
+        adts[4] = (byte)((frameLength >> 3) & 0xFF);
+        adts[5] = (byte)(((frameLength & 7) << 5) | 0x1F);
+        adts[6] = 0xFC;
+        payload.CopyTo(adts, 7);
+
+        if (_tablesDue)
+        {
+            WriteTables(output);
+            _tablesDue = false;
+        }
+
+        var pts = from;
+        var packet = new byte[PacketSize];
+        var pesLength = 9 + 5 + frameLength;
+        while (pts + frameTicks <= videoEnd)
+        {
+            Array.Fill(packet, (byte)0xFF);
+            _ccAudio = (byte)((_ccAudio + 1) & 0x0F);
+            packet[0] = 0x47;
+            packet[1] = (byte)(0x40 | (AudioPid >> 8));
+            packet[2] = (byte)(AudioPid & 0xFF);
+            packet[3] = (byte)(0x30 | _ccAudio);
+            var afLength = PacketSize - 5 - pesLength;
+            packet[4] = (byte)afLength;
+            packet[5] = 0x00;
+            var at = 5 + afLength;
+            packet[at] = 0x00;
+            packet[at + 1] = 0x00;
+            packet[at + 2] = 0x01;
+            packet[at + 3] = 0xC0;
+            var len = pesLength - 6;
+            packet[at + 4] = (byte)(len >> 8);
+            packet[at + 5] = (byte)len;
+            packet[at + 6] = 0x80;
+            packet[at + 7] = 0x80; // PTS only
+            packet[at + 8] = 0x05;
+            packet[at + 9] = 0x20;
+            WriteTs(packet, at + 9, pts);
+            adts.CopyTo(packet, at + 14);
+            output.Write(packet);
+            pts += frameTicks;
+        }
+
+        _audioClock.Filled(pts - frameTicks, frameTicks);
+        SilenceFilled += (pts - from) / 90000.0;
+        _audioFilled = true;
+    }
 
     private static bool TryReadPts(byte[] p, out long pts)
     {
@@ -553,6 +690,24 @@ public sealed class TsRemapper
 
         /// <summary>Where this track's output ends: its last timestamp plus one frame (or packet) length.</summary>
         public long End => _maxOut + (_isAudio && _step > 0 ? _step : _frame);
+
+        /// <summary>Output time of this track's first timestamp in the current segment.</summary>
+        public long SegmentFirstOut => _segFirstRaw == null ? _maxOut : _segFirstOut;
+
+        /// <summary>Records that silence was written up to <paramref name="lastOut"/> on this track.</summary>
+        public void Filled(long lastOut, long step)
+        {
+            if (!Started)
+            {
+                _lastRaw = 0;
+                _lastUnwrapped = 0;
+                _shift = lastOut;
+                Started = true;
+            }
+
+            _maxOut = Math.Max(_maxOut, lastOut);
+            _step = step;
+        }
 
         /// <summary>True when <paramref name="raw"/> is too far from this track's last timestamp to be a continuation.</summary>
         public bool Jumps(long raw) => Math.Abs(Signed(raw - _lastRaw)) > JumpLimit;

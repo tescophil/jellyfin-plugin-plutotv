@@ -18,6 +18,7 @@ public sealed partial class HlsFeeder
     private readonly string? _captureDir;
     private readonly Dictionary<string, byte[]> _keys = new();
     private bool _inAd;
+    private bool _filling;
 
     /// <param name="captureDir">When set, every decrypted segment, playlist and a per-segment log are saved here
     /// for troubleshooting.</param>
@@ -131,6 +132,7 @@ public sealed partial class HlsFeeder
                     continue;
                 }
 
+                var silenceBefore = remapper.SilenceFilled;
                 remapper.BeginSegment(seg.Discontinuity || skipped);
                 skipped = false;
                 using (var buffer = new MemoryStream(data.Length))
@@ -142,6 +144,14 @@ public sealed partial class HlsFeeder
                     Capture("segments.log", System.Text.Encoding.UTF8.GetBytes(
                         $"{DateTime.UtcNow:O} seq {seg.Sequence} {(isAd ? "AD " : "PRG")} {data.Length} bytes in, {buffer.Length} out, "
                         + $"{seg.Method} key {(seg.KeyUri == null ? "-" : Short(seg.KeyUri))}, {remapper.Describe()}{(remapper.LastJoin is { } j ? ", " + j : string.Empty)}, {Short(seg.Uri)}\n"));
+                    var silence = remapper.SilenceFilled - silenceBefore;
+                    if (silence > 0 && !_filling)
+                    {
+                        _logger.LogInformation(
+                            "Pluto stream {Channel}: segment {Seq} has no sound; filling with silence", _label, seg.Sequence);
+                    }
+
+                    _filling = silence > 0;
                     if (remapper.LastJoin is { } join)
                     {
                         // A join that had to close a real gap between audio and video is worth seeing in the log.
