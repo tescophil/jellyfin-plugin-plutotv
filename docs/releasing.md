@@ -46,8 +46,10 @@ git tag v1.1.0
 git push origin v1.1.0
 ```
 
-Tag `v1.1.0` produces plugin version `1.1.0.0`. The manifest changelog is just "Release v1.1.0"; edit `manifest.json` by hand if you want
-more detail there. The GitHub release notes are generated from your commits and can be edited on GitHub.
+Tag `v1.1.0` produces plugin version `1.1.0.0`. Write the release notes first in `release-notes/v1.1.0.md` (named
+after the tag) and commit them: the Action uses that file for both the GitHub release notes and the manifest
+changelog that Jellyfin shows. Without the file, the release notes are generated from your commits and the manifest
+changelog is just "Release v1.1.0".
 
 The Action does nothing if a release for the tag already exists, so you can also publish by hand (below) without it
 interfering.

@@ -16,7 +16,7 @@
         |                                         | M3U tuner + XMLTV guide
         |                                         v
         |                                 Jellyfin Live TV  <---  your clients
-        +---- 302 redirect to a fresh stream URL when you tune in
+        +---- fresh stream, repackaged by ffmpeg, when you tune in
 ```
 
 Jellyfin's Live TV only understands an M3U playlist and an XMLTV guide, each as a URL. The plugin serves both from
@@ -39,18 +39,47 @@ A refresh runs as a Jellyfin scheduled task (startup, every 6 hours, or the butt
 6. **Health checks** on the included channels (below).
 7. **Results** are stored, and the playlist and guide are rebuilt from the included, non-hidden channels the next
    time Jellyfin asks for them.
+8. **Jellyfin's guide.** Unless turned off, the plugin deletes Jellyfin's saved copy of its XMLTV guide (Jellyfin
+   keeps one per guide provider for up to an hour, whatever the URL) and starts Jellyfin's *Refresh Guide* task, so
+   the new channels and programmes appear straight away. The URLs never change: Jellyfin derives channel ids from
+   the tuner URL, so changing it would duplicate every channel.
 
 ## Playing a channel
 
 The playlist does not contain Pluto addresses. Each entry points at the plugin:
 
 ```
-http://your-server:8096/PlutoTV/stream/<region>/<channelId>.m3u8?key=...
+http://your-server:8096/PlutoTV/live/<region>/<channelId>.ts?key=...
 ```
 
 When a client tunes in, Jellyfin requests that address. The plugin opens (or reuses) a Pluto session for the
-region, builds the real stream address with a fresh token, and answers with an HTTP redirect to it. Because the
-token is created at play time, links never go stale the way a static M3U file does.
+region and builds the real stream address with a fresh token. Because the token is created at play time, links
+never go stale the way a static M3U file does.
+
+The plugin then follows that stream's playlist itself (`HlsFeeder`). For each new segment it:
+
+1. downloads and decrypts it (programmes, bumpers and every ad use their own AES keys);
+2. renames its video and audio tracks to fixed ids, because Pluto's ad clips use different track ids and ffmpeg
+   stops following a stream whose ids change (`TsRemapper`);
+3. rewrites its timestamps. Every piece Pluto stitches in has its own clock, so at each join (marked in the
+   playlist by `#EXT-X-DISCONTINUITY`, or seen as a jump) sound and picture are re-anchored together so the new
+   piece starts exactly where the previous one ended;
+4. fills missing sound with silent AAC frames. Bumpers and some ads have no audio track, and a long stretch of
+   video with no audio makes Jellyfin's side stall waiting for sound.
+
+The result goes into Jellyfin's own ffmpeg, which re-encodes the audio and sends Jellyfin one continuous MPEG-TS
+feed (`StreamRemuxer`). The picture is copied as it is, unless **Video when repackaging** is set to 720p or
+1080p. Then every piece is scaled into that one fixed size at 30 fps and encoded with Jellyfin's configured hardware
+encoder, or x264 if there is none or it fails. That avoids the picture-size switches between 1080p programmes and
+720p ads, which can jam a hardware encoder when Jellyfin transcodes. The ffmpeg process stops as soon as Jellyfin
+stops reading. If the playlist ends or nothing arrives for 15 seconds, the plugin starts again on a fresh Pluto
+session, continuing the timestamps from the last frame it sent.
+
+Leave **Read input at native frame rate** and **Ignore DTS** off on the M3U tuner: the plugin already paces the
+feed and cleans its timestamps, and with them on Jellyfin's ffmpeg can freeze at ad breaks.
+
+With **Repackage streams** turned off on the *Live TV setup* tab, entries use
+`/PlutoTV/stream/<region>/<channelId>.m3u8` instead, which answers with an HTTP redirect to Pluto's own HLS stream.
 
 ## The health check
 
@@ -97,7 +126,8 @@ All under `/PlutoTV/` on your Jellyfin server.
 | --- | --- | --- |
 | `playlist.m3u?key=` | access key | The M3U playlist for Jellyfin's tuner |
 | `guide.xml?key=` | access key | The XMLTV guide |
-| `stream/<region>/<id>.m3u8?key=` | access key | Redirects to a fresh Pluto stream |
+| `live/<region>/<id>.ts?key=` | access key | A fresh Pluto stream, repackaged by ffmpeg into continuous MPEG-TS |
+| `stream/<region>/<id>.m3u8?key=` | access key | Redirects to a fresh Pluto stream (used when repackaging is off) |
 | `icon/<channelKey>.png` | none | Generated logo for a channel |
 | `Status`, `Refresh`, `Select`, `Urls`, `Defaults`, `TestSources`, `Register` | Jellyfin administrator | Used by the settings page |
 

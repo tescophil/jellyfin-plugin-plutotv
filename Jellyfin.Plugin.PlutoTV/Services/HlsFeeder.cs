@@ -1,0 +1,390 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.PlutoTV.Services;
+
+/// <summary>
+/// Follows a live Pluto HLS playlist itself: downloads each new segment, decrypts it (Pluto uses AES-128, with
+/// different keys for programmes and ads) and writes it, remapped by <see cref="TsRemapper"/>, as one continuous
+/// MPEG-TS byte stream. ffmpeg then reads that stream instead of the playlist.
+/// </summary>
+public sealed partial class HlsFeeder
+{
+    private readonly HttpClient _http;
+    private readonly ILogger _logger;
+    private readonly string _label;
+    private readonly string? _captureDir;
+    private readonly Dictionary<string, byte[]> _keys = new();
+    private bool _inAd;
+    private bool _filling;
+
+    /// <param name="captureDir">When set, every decrypted segment, playlist and a per-segment log are saved here
+    /// for troubleshooting.</param>
+    public HlsFeeder(HttpClient http, ILogger logger, string label, string? captureDir = null)
+    {
+        _http = http;
+        _logger = logger;
+        _label = label;
+        _captureDir = captureDir;
+        if (_captureDir != null)
+        {
+            Directory.CreateDirectory(_captureDir);
+        }
+    }
+
+    private const int CaptureLimit = 900;
+
+    private void Capture(string name, ReadOnlySpan<byte> data)
+    {
+        if (_captureDir == null || Segments >= CaptureLimit)
+        {
+            return;
+        }
+
+        try
+        {
+            using var f = new FileStream(Path.Join(_captureDir, name), FileMode.Append, FileAccess.Write);
+            f.Write(data);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    private static string Short(Uri uri) => uri.Host + uri.AbsolutePath;
+
+    /// <summary>Segments written so far.</summary>
+    public int Segments { get; private set; }
+
+    [GeneratedRegex("BANDWIDTH=(\\d+)")]
+    private static partial Regex BandwidthRx();
+
+    [GeneratedRegex("URI=\"([^\"]+)\"")]
+    private static partial Regex UriRx();
+
+    [GeneratedRegex("METHOD=([A-Z0-9-]+)")]
+    private static partial Regex MethodRx();
+
+    [GeneratedRegex("IV=0[xX]([0-9a-fA-F]+)")]
+    private static partial Regex IvRx();
+
+    /// <summary>
+    /// Writes segments to <paramref name="sink"/> until the playlist ends, it can no longer be read, or
+    /// <paramref name="ct"/> is cancelled.
+    /// </summary>
+    public async Task RunAsync(string url, Stream sink, CancellationToken ct)
+    {
+        var remapper = new TsRemapper();
+        long? next = null;
+        var playlistFailures = 0;
+        var skipped = false;
+
+        while (!ct.IsCancellationRequested)
+        {
+            Playlist list;
+            try
+            {
+                list = await LoadPlaylistAsync(url, ct).ConfigureAwait(false);
+                url = list.Url;
+                playlistFailures = 0;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException && !ct.IsCancellationRequested)
+            {
+                if (++playlistFailures >= 3)
+                {
+                    _logger.LogWarning("Pluto stream {Channel}: playlist unreadable ({Error}); stopping", _label, ex.Message);
+                    return;
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
+                continue;
+            }
+
+            if (list.Segments.Count == 0)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
+                continue;
+            }
+
+            // Start three segments from the live edge, like players do.
+            next ??= list.Ended ? list.Segments[0].Sequence : list.Segments[Math.Max(0, list.Segments.Count - 3)].Sequence;
+
+            Capture("playlists.txt", System.Text.Encoding.UTF8.GetBytes(
+                $"==== {DateTime.UtcNow:O} {Short(new Uri(list.Url))}\n{list.Text}\n"));
+            foreach (var seg in list.Segments.Where(s => s.Sequence >= next))
+            {
+                var data = await DownloadSegmentAsync(seg, ct).ConfigureAwait(false);
+                next = seg.Sequence + 1;
+                var isAd = seg.Uri.AbsolutePath.Contains("_ad/", StringComparison.OrdinalIgnoreCase);
+                if (isAd != _inAd)
+                {
+                    _inAd = isAd;
+                    _logger.LogInformation(
+                        "Pluto stream {Channel}: {What} at segment {Seq} ({Uri})",
+                        _label, isAd ? "ad break starts" : "programme resumes", seg.Sequence, Short(seg.Uri));
+                }
+
+                if (data == null)
+                {
+                    skipped = true;
+                    continue;
+                }
+
+                var silenceBefore = remapper.SilenceFilled;
+                remapper.BeginSegment(seg.Discontinuity || skipped);
+                skipped = false;
+                using (var buffer = new MemoryStream(data.Length))
+                {
+                    remapper.Process(data, buffer);
+                    buffer.Position = 0;
+                    Capture($"{seg.Sequence:D10}{(isAd ? "-ad" : string.Empty)}.ts", data);
+                    Capture("feed.ts", buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
+                    Capture("segments.log", System.Text.Encoding.UTF8.GetBytes(
+                        $"{DateTime.UtcNow:O} seq {seg.Sequence} {(isAd ? "AD " : "PRG")} {data.Length} bytes in, {buffer.Length} out, "
+                        + $"{seg.Method} key {(seg.KeyUri == null ? "-" : Short(seg.KeyUri))}, {remapper.Describe()}{(remapper.LastJoin is { } j ? ", " + j : string.Empty)}, {Short(seg.Uri)}\n"));
+                    var silence = remapper.SilenceFilled - silenceBefore;
+                    if (silence > 0 && !_filling)
+                    {
+                        _logger.LogInformation(
+                            "Pluto stream {Channel}: segment {Seq} has no sound; filling with silence", _label, seg.Sequence);
+                    }
+
+                    _filling = silence > 0;
+                    if (remapper.LastJoin is { } join)
+                    {
+                        // A join that had to close a real gap between audio and video is worth seeing in the log.
+                        _logger.Log(
+                            Math.Abs(remapper.LastJoinSkew) >= 0.5 ? LogLevel.Information : LogLevel.Debug,
+                            "Pluto stream {Channel}: segment {Seq}: {Join}", _label, seg.Sequence, join);
+                    }
+                    else if (_inAd || remapper.Realignments > 0)
+                    {
+                        _logger.LogDebug("Pluto stream {Channel}: segment {Seq}: {Info}", _label, seg.Sequence, remapper.Describe());
+                    }
+
+                    await buffer.CopyToAsync(sink, ct).ConfigureAwait(false);
+                }
+
+                await sink.FlushAsync(ct).ConfigureAwait(false);
+                Segments++;
+            }
+
+            if (list.Ended)
+            {
+                _logger.LogInformation("Pluto stream {Channel}: playlist ended", _label);
+                return;
+            }
+
+            // Poll at half the segment length, as the HLS spec suggests.
+            var wait = Math.Clamp(list.TargetDuration / 2.0, 1, 6);
+            await Task.Delay(TimeSpan.FromSeconds(wait), ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<string> GetTextAsync(string url, CancellationToken ct)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(15));
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.TryAddWithoutValidation("User-Agent", PlutoClient.UserAgent);
+        using var resp = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
+        resp.EnsureSuccessStatusCode();
+        return await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+    }
+
+    private async Task<Playlist> LoadPlaylistAsync(string url, CancellationToken ct)
+    {
+        var text = await GetTextAsync(url, ct).ConfigureAwait(false);
+        if (text.Contains("#EXT-X-STREAM-INF", StringComparison.Ordinal))
+        {
+            // A master playlist: follow its highest-bandwidth variant from now on.
+            var variant = PlutoClient.PickBestVariant(text, new Uri(url))
+                          ?? throw new IOException("master playlist has no usable variant");
+            url = variant;
+            text = await GetTextAsync(url, ct).ConfigureAwait(false);
+        }
+
+        return Parse(text, new Uri(url));
+    }
+
+    /// <summary>Parses a media playlist. Public so it can be tested on its own.</summary>
+    public static Playlist Parse(string text, Uri baseUri)
+    {
+        var list = new Playlist { Url = baseUri.ToString(), Text = text };
+        long sequence = 0;
+        var target = 6.0;
+        string method = "NONE";
+        Uri? keyUri = null;
+        byte[]? iv = null;
+        var discontinuity = false;
+        var lines = text.Split('\n').Select(l => l.Trim()).ToList();
+        var index = 0;
+        foreach (var line in lines)
+        {
+            if (line.StartsWith("#EXT-X-MEDIA-SEQUENCE:", StringComparison.Ordinal))
+            {
+                long.TryParse(line.AsSpan(22), NumberStyles.Integer, CultureInfo.InvariantCulture, out sequence);
+            }
+            else if (line.StartsWith("#EXT-X-TARGETDURATION:", StringComparison.Ordinal))
+            {
+                double.TryParse(line.AsSpan(22), NumberStyles.Float, CultureInfo.InvariantCulture, out target);
+            }
+            else if (line.StartsWith("#EXT-X-KEY:", StringComparison.Ordinal))
+            {
+                var m = MethodRx().Match(line);
+                method = m.Success ? m.Groups[1].Value : "NONE";
+                var u = UriRx().Match(line);
+                keyUri = u.Success ? new Uri(baseUri, u.Groups[1].Value) : null;
+                var v = IvRx().Match(line);
+                iv = v.Success ? Convert.FromHexString(v.Groups[1].Value.PadLeft(32, '0')[^32..]) : null;
+            }
+            else if (line.StartsWith("#EXT-X-DISCONTINUITY", StringComparison.Ordinal)
+                     && !line.StartsWith("#EXT-X-DISCONTINUITY-SEQUENCE", StringComparison.Ordinal))
+            {
+                discontinuity = true;
+            }
+            else if (line.StartsWith("#EXT-X-ENDLIST", StringComparison.Ordinal))
+            {
+                list.Ended = true;
+            }
+            else if (line.Length > 0 && line[0] != '#')
+            {
+                list.Segments.Add(new Segment
+                {
+                    Sequence = sequence + index,
+                    Uri = new Uri(baseUri, line),
+                    Method = method,
+                    KeyUri = keyUri,
+                    Iv = iv,
+                    Discontinuity = discontinuity
+                });
+                discontinuity = false;
+                index++;
+            }
+        }
+
+        list.TargetDuration = target;
+        return list;
+    }
+
+    private async Task<byte[]?> DownloadSegmentAsync(Segment seg, CancellationToken ct)
+    {
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            try
+            {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(TimeSpan.FromSeconds(20));
+                using var req = new HttpRequestMessage(HttpMethod.Get, seg.Uri);
+                req.Headers.TryAddWithoutValidation("User-Agent", PlutoClient.UserAgent);
+                using var resp = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
+                resp.EnsureSuccessStatusCode();
+                var data = await resp.Content.ReadAsByteArrayAsync(cts.Token).ConfigureAwait(false);
+                if (string.Equals(seg.Method, "AES-128", StringComparison.OrdinalIgnoreCase) && seg.KeyUri != null)
+                {
+                    var key = await GetKeyAsync(seg.KeyUri, ct).ConfigureAwait(false);
+                    data = Decrypt(data, key, seg.Iv ?? SequenceIv(seg.Sequence));
+                }
+
+                return data;
+            }
+            catch (Exception ex) when ((ex is HttpRequestException or TaskCanceledException or IOException or CryptographicException)
+                                       && !ct.IsCancellationRequested)
+            {
+                if (attempt == 2)
+                {
+                    _logger.LogWarning(
+                        "Pluto stream {Channel}: skipping a segment ({Error})", _label, HealthChecker.Sanitize(ex.Message));
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<byte[]> GetKeyAsync(Uri uri, CancellationToken ct)
+    {
+        var k = uri.ToString();
+        if (_keys.TryGetValue(k, out var cached))
+        {
+            return cached;
+        }
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(15));
+        using var req = new HttpRequestMessage(HttpMethod.Get, uri);
+        req.Headers.TryAddWithoutValidation("User-Agent", PlutoClient.UserAgent);
+        using var resp = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
+        resp.EnsureSuccessStatusCode();
+        var key = await resp.Content.ReadAsByteArrayAsync(cts.Token).ConfigureAwait(false);
+        if (key.Length != 16)
+        {
+            throw new CryptographicException($"encryption key is {key.Length} bytes, expected 16");
+        }
+
+        if (_keys.Count > 64)
+        {
+            _keys.Clear();
+        }
+
+        _keys[k] = key;
+        return key;
+    }
+
+    private static byte[] SequenceIv(long sequence)
+    {
+        var iv = new byte[16];
+        for (var i = 0; i < 8; i++)
+        {
+            iv[15 - i] = (byte)(sequence >> (8 * i));
+        }
+
+        return iv;
+    }
+
+    private static byte[] Decrypt(byte[] data, byte[] key, byte[] iv)
+    {
+        using var aes = Aes.Create();
+        aes.Key = key;
+        var length = data.Length - (data.Length % 16);
+        try
+        {
+            return aes.DecryptCbc(data.AsSpan(0, length), iv, PaddingMode.PKCS7);
+        }
+        catch (CryptographicException)
+        {
+            return aes.DecryptCbc(data.AsSpan(0, length), iv, PaddingMode.None);
+        }
+    }
+
+    public sealed class Playlist
+    {
+        public string Url { get; set; } = string.Empty;
+
+        public string Text { get; set; } = string.Empty;
+
+        public List<Segment> Segments { get; } = new();
+
+        public double TargetDuration { get; set; } = 6;
+
+        public bool Ended { get; set; }
+    }
+
+    public sealed class Segment
+    {
+        public long Sequence { get; init; }
+
+        public Uri Uri { get; init; } = null!;
+
+        public string Method { get; init; } = "NONE";
+
+        public Uri? KeyUri { get; init; }
+
+        public byte[]? Iv { get; init; }
+
+        /// <summary>True when the playlist marks this segment as the start of a new piece (#EXT-X-DISCONTINUITY).</summary>
+        public bool Discontinuity { get; init; }
+    }
+}

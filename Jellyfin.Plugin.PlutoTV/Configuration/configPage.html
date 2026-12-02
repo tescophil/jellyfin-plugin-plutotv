@@ -282,6 +282,39 @@
                             <span>Add to Live TV</span>
                         </button>
                         <div id="registerMessage" class="fieldDescription"></div>
+                        <label class="emby-checkbox-label"><input id="RemuxStreams" type="checkbox" is="emby-checkbox" /><span>Repackage streams for smooth playback (recommended)</span></label>
+                        <div class="fieldDescription">
+                            Pluto's streams jump in time at every ad break, which can freeze playback in Jellyfin. With this on, the plugin
+                            passes each stream through Jellyfin's ffmpeg first (video is copied, so it costs little CPU).
+                            After changing it, run <b>Refresh Guide Data</b> so Jellyfin picks up the new stream links.
+                        </div>
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="VideoMode">Video when repackaging</label>
+                            <select id="VideoMode" is="emby-select">
+                                <option value="Copy">Copy as it is (recommended, almost no CPU)</option>
+                                <option value="720p">Re-encode everything to 720p</option>
+                                <option value="1080p">Re-encode everything to 1080p</option>
+                            </select>
+                            <div class="fieldDescription">
+                                Pluto switches picture size between programmes (often 1080p) and ads (often 720p). Players cope with
+                                that, but if Jellyfin has to transcode for a device, some hardware encoders (such as a Raspberry Pi's)
+                                freeze at the switch. Re-encoding gives every channel one fixed size and frame rate. It uses the
+                                hardware encoder set under <b>Dashboard &gt; Playback &gt; Transcoding</b> when there is one, and
+                                falls back to software otherwise. Software encoding needs a fairly powerful CPU (an Intel N100 is
+                                fine; a Raspberry Pi will struggle, especially at 1080p). 720p uses less CPU than 1080p.
+                                Applies to streams started after you save.
+                            </div>
+                        </div>
+                        <label class="emby-checkbox-label"><input id="CaptureStreams" type="checkbox" is="emby-checkbox" /><span>Troubleshooting: save each tuned stream to Jellyfin's cache folder</span></label>
+                        <div class="fieldDescription">
+                            Saves the decrypted stream pieces, playlists and a per-piece log under <code>&lt;cache&gt;/plutotv-capture/</code>
+                            (about 1 MB per second of video, up to an hour per tune). Only turn this on while reproducing a problem.
+                        </div>
+                        <label class="emby-checkbox-label"><input id="RefreshJellyfinGuide" type="checkbox" is="emby-checkbox" /><span>Refresh Jellyfin's guide after each plugin refresh (recommended)</span></label>
+                        <div class="fieldDescription">
+                            Clears Jellyfin's saved copy of the guide and runs its <b>Refresh Guide</b> task when the plugin finishes, so
+                            new channels and programmes show up straight away. With this on you do not need your own schedule for it.
+                        </div>
                         <div class="inputContainer">
                             <label class="inputLabel inputLabelUnfocused" for="ServerBaseUrl">Server URL override (optional)</label>
                             <input id="ServerBaseUrl" is="emby-input" type="text" placeholder="http://127.0.0.1:8096" />
@@ -562,14 +595,14 @@
 
             // ---------- settings ----------
             var sourceFields = ['KnownRegions', 'BootUrl', 'BootParameters', 'ChannelsUrl', 'GuideChannelsUrl', 'CategoriesUrl', 'StreamTemplate', 'UserAgent'];
-            var textFields = ['Regions', 'ServerBaseUrl', 'GroupBy', 'ExcludeGroups', 'ExcludeChannels', 'CategoryRules'].concat(sourceFields);
+            var textFields = ['Regions', 'ServerBaseUrl', 'GroupBy', 'VideoMode', 'ExcludeGroups', 'ExcludeChannels', 'CategoryRules'].concat(sourceFields);
             var numFields = { ChannelNumberStart: 0, GuideHours: 24, FailureThreshold: 2, CheckConcurrency: 4 };
-            var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions'];
+            var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions', 'RemuxStreams', 'RefreshJellyfinGuide', 'CaptureStreams'];
 
             function loadConfig() {
                 Dashboard.showLoadingMsg();
                 ApiClient.getPluginConfiguration(pluginId).then(function (c) {
-                    textFields.forEach(function (f) { el(f).value = c[f] || (f === 'GroupBy' ? 'genre' : f === 'Regions' ? 'local' : ''); });
+                    textFields.forEach(function (f) { el(f).value = c[f] || (f === 'GroupBy' ? 'genre' : f === 'Regions' ? 'local' : f === 'VideoMode' ? 'Copy' : ''); });
                     Object.keys(numFields).forEach(function (f) { el(f).value = c[f]; });
                     boolFields.forEach(function (f) { el(f).checked = !!c[f]; });
                     Dashboard.hideLoadingMsg();
