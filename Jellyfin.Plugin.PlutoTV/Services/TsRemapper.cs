@@ -8,6 +8,12 @@ namespace Jellyfin.Plugin.PlutoTV.Services;
 /// a brand-new stream that its output does not follow, so at the first ad the output stops. Here the first video
 /// and first audio track of every segment are renamed to fixed PIDs (0x100 and 0x101) under one fixed programme
 /// table, and everything else (ID3 metadata, the source tables) is dropped. ffmpeg then sees one steady stream.
+/// <para>
+/// Timestamps are rewritten too. Each ad clip has its own clock (some start near the 33-bit wrap point, some
+/// have audio and video tens of seconds apart), and leaving those for ffmpeg to sort out froze it. Here, whenever
+/// a track's timestamps jump by more than a second, that track is re-anchored to carry on one frame after its
+/// previous frame. When audio and video jump together they share one shift, so lip sync is kept.
+/// </para>
 /// </remarks>
 public sealed class TsRemapper
 {
@@ -30,6 +36,17 @@ public sealed class TsRemapper
     private byte _ccPat = 0x0F;
     private byte _ccPmt = 0x0F;
     private bool _tablesDue = true;
+    private readonly Clock _videoClock = new(3003);
+    private readonly Clock _audioClock = new(1920);
+
+    public TsRemapper()
+    {
+        _videoClock.Other = _audioClock;
+        _audioClock.Other = _videoClock;
+    }
+
+    /// <summary>Number of times a track was re-anchored because its timestamps jumped.</summary>
+    public int Realignments => _videoClock.Realignments + _audioClock.Realignments;
 
     /// <summary>Call before each new segment: its tables are read afresh, and ours are repeated at its start.</summary>
     public void BeginSegment()
@@ -38,6 +55,8 @@ public sealed class TsRemapper
         _srcVideoPid = -1;
         _srcAudioPid = -1;
         _tablesDue = true;
+        _videoClock.NewSegment();
+        _audioClock.NewSegment();
     }
 
     /// <summary>Remaps one whole (decrypted) segment and writes the result to <paramref name="output"/>.</summary>
@@ -101,6 +120,7 @@ public sealed class TsRemapper
                 _tablesDue = false;
             }
 
+            Retime(packet, newPid == VideoPid ? _videoClock : _audioClock);
             packet[1] = (byte)((packet[1] & 0xE0) | (newPid >> 8));
             packet[2] = (byte)(newPid & 0xFF);
             if ((packet[3] & 0x10) != 0)
@@ -254,6 +274,186 @@ public sealed class TsRemapper
         packet[at + 2] = (byte)(crc >> 8);
         packet[at + 3] = (byte)crc;
         return packet;
+    }
+
+    private static void Retime(byte[] p, Clock clock)
+    {
+        var adaptation = (p[3] >> 4) & 0x3;
+        var offset = 4;
+        if (adaptation >= 2)
+        {
+            var afLength = p[4];
+            if (afLength >= 7 && (p[5] & 0x10) != 0 && clock.Started)
+            {
+                // PCR: 33-bit base at 90 kHz, then 6 reserved bits and a 9-bit extension.
+                long pcr = ((long)p[6] << 25) | ((long)p[7] << 17) | ((long)p[8] << 9) | ((long)p[9] << 1) | ((long)p[10] >> 7);
+                var outPcr = clock.MapRelated(pcr);
+                p[6] = (byte)(outPcr >> 25);
+                p[7] = (byte)(outPcr >> 17);
+                p[8] = (byte)(outPcr >> 9);
+                p[9] = (byte)(outPcr >> 1);
+                p[10] = (byte)((p[10] & 0x7F) | (int)((outPcr & 1) << 7));
+            }
+
+            offset += 1 + afLength;
+            if (adaptation == 2)
+            {
+                return;
+            }
+        }
+
+        if ((p[1] & 0x40) == 0 || offset + 14 > PacketSize)
+        {
+            return;
+        }
+
+        if (p[offset] != 0 || p[offset + 1] != 0 || p[offset + 2] != 1)
+        {
+            return;
+        }
+
+        var flags = p[offset + 7];
+        if ((flags & 0x80) == 0)
+        {
+            return;
+        }
+
+        var ptsAt = offset + 9;
+        var pts = ReadTs(p, ptsAt);
+        var (outPts, shiftForDts) = clock.Map(pts);
+        WriteTs(p, ptsAt, outPts);
+        if ((flags & 0x40) != 0 && ptsAt + 10 <= PacketSize)
+        {
+            var dts = ReadTs(p, ptsAt + 5);
+            WriteTs(p, ptsAt + 5, shiftForDts(dts));
+        }
+    }
+
+    private static long ReadTs(byte[] p, int at) =>
+        (((long)p[at] >> 1) & 0x07) << 30
+        | (long)p[at + 1] << 22
+        | ((long)p[at + 2] >> 1) << 15
+        | (long)p[at + 3] << 7
+        | (long)p[at + 4] >> 1;
+
+    private static void WriteTs(byte[] p, int at, long value)
+    {
+        value &= Clock.Wrap - 1;
+        p[at] = (byte)((p[at] & 0xF0) | (int)(((value >> 29) & 0x0E) | 0x01));
+        p[at + 1] = (byte)(value >> 22);
+        p[at + 2] = (byte)(((value >> 14) & 0xFE) | 0x01);
+        p[at + 3] = (byte)(value >> 7);
+        p[at + 4] = (byte)(((value << 1) & 0xFE) | 0x01);
+    }
+
+    /// <summary>One track's timestamp mapping: source (33-bit, may wrap or jump) to a smooth output clock.</summary>
+    private sealed class Clock
+    {
+        public const long Wrap = 1L << 33;
+        private const long JumpLimit = 90000; // a jump over one second is a join, not real time passing
+        private const long SyncLimit = 2 * 90000;
+        private readonly long _frame;
+        private long _lastRaw;
+        private long _lastUnwrapped;
+        private long _shift;
+        private long _maxOut = long.MinValue;
+        private bool _realignedThisSegment;
+
+        public Clock(long frameTicks)
+        {
+            _frame = frameTicks;
+        }
+
+        public Clock Other { get; set; } = null!;
+
+        public bool Started { get; private set; }
+
+        public int Realignments { get; private set; }
+
+        public void NewSegment() => _realignedThisSegment = false;
+
+        private static long Signed(long d)
+        {
+            d %= Wrap;
+            if (d >= Wrap / 2)
+            {
+                d -= Wrap;
+            }
+            else if (d < -Wrap / 2)
+            {
+                d += Wrap;
+            }
+
+            return d;
+        }
+
+        /// <summary>Maps a PTS; also returns the mapping to apply to the same packet's DTS.</summary>
+        public (long Out, Func<long, long> Dts) Map(long raw)
+        {
+            long unwrapped;
+            if (!Started)
+            {
+                unwrapped = raw;
+                // Start the output clock at 10 seconds, or in step with the other track if it is already running.
+                _shift = (10 * 90000) - raw;
+                if (Other.Started)
+                {
+                    var candidate = Other.MapRelated(raw);
+                    if (Math.Abs(candidate - (10 * 90000)) <= 10 * 90000)
+                    {
+                        _shift = candidate - raw;
+                    }
+                }
+
+                Started = true;
+            }
+            else
+            {
+                var delta = Signed(raw - _lastRaw);
+                unwrapped = _lastUnwrapped + delta;
+                if (Math.Abs(delta) > JumpLimit)
+                {
+                    Realign(raw, unwrapped);
+                }
+            }
+
+            _lastRaw = raw;
+            _lastUnwrapped = unwrapped;
+            var output = unwrapped + _shift;
+            if (output > _maxOut)
+            {
+                _maxOut = output;
+            }
+
+            var ptsUnwrapped = unwrapped;
+            var shift = _shift;
+            return (output, dts => ptsUnwrapped + Signed(dts - raw) + shift);
+        }
+
+        /// <summary>Maps a value on this track's clock (a PCR) without moving the clock.</summary>
+        public long MapRelated(long raw) => _lastUnwrapped + Signed(raw - _lastRaw) + _shift;
+
+        private void Realign(long raw, long unwrapped)
+        {
+            Realignments++;
+            var target = _maxOut + _frame;
+
+            // If the other track already jumped in this segment, try its shift: when it lands this track close to
+            // where it should be, both moved together and keeping one shift preserves lip sync.
+            if (Other._realignedThisSegment && Other.Started)
+            {
+                var candidate = Other.MapRelated(raw);
+                if (Math.Abs(candidate - target) <= SyncLimit)
+                {
+                    _shift = candidate - unwrapped;
+                    _realignedThisSegment = true;
+                    return;
+                }
+            }
+
+            _shift = target - unwrapped;
+            _realignedThisSegment = true;
+        }
     }
 
     private static uint Crc32Mpeg(ReadOnlySpan<byte> data)
