@@ -23,13 +23,32 @@ public class StreamRemuxer
 {
     private readonly IMediaEncoder _encoder;
     private readonly IHttpClientFactory _httpFactory;
+    private readonly MediaBrowser.Common.Configuration.IApplicationPaths _paths;
     private readonly ILogger<StreamRemuxer> _logger;
 
-    public StreamRemuxer(IMediaEncoder encoder, IHttpClientFactory httpFactory, ILogger<StreamRemuxer> logger)
+    public StreamRemuxer(
+        IMediaEncoder encoder,
+        IHttpClientFactory httpFactory,
+        MediaBrowser.Common.Configuration.IApplicationPaths paths,
+        ILogger<StreamRemuxer> logger)
     {
         _encoder = encoder;
         _httpFactory = httpFactory;
+        _paths = paths;
         _logger = logger;
+    }
+
+    private string? CaptureDir(string label)
+    {
+        if (Plugin.Instance?.Configuration.CaptureStreams != true)
+        {
+            return null;
+        }
+
+        var safe = string.Concat(label.Select(ch => char.IsLetterOrDigit(ch) ? ch : '_'));
+        var dir = Path.Join(_paths.CachePath, "plutotv-capture", $"{DateTime.Now:yyyyMMdd-HHmmss}-{safe}");
+        _logger.LogInformation("Pluto stream {Channel}: saving the stream for troubleshooting in {Dir}", label, dir);
+        return dir;
     }
 
     /// <summary>How long ffmpeg may send nothing, once it has started sending, before it is restarted.</summary>
@@ -158,7 +177,8 @@ public class StreamRemuxer
         // Follow Pluto's playlist and feed the segments to ffmpeg. When the playlist ends or fails, ffmpeg's input
         // closes, it finishes and exits, and the caller starts over on a fresh session.
         using var feedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var feeder = new HlsFeeder(_httpFactory.CreateClient(MediaBrowser.Common.Net.NamedClient.Default), _logger, label);
+        var feeder = new HlsFeeder(
+            _httpFactory.CreateClient(MediaBrowser.Common.Net.NamedClient.Default), _logger, label, CaptureDir(label));
         var feed = Task.Run(async () =>
         {
             var stdin = proc.StandardInput.BaseStream;

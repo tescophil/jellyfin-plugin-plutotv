@@ -48,6 +48,11 @@ public sealed class TsRemapper
     /// <summary>Number of times a track was re-anchored because its timestamps jumped.</summary>
     public int Realignments => _videoClock.Realignments + _audioClock.Realignments;
 
+    /// <summary>A one-line description of the last segment (source track ids and first timestamps), for logs.</summary>
+    public string Describe() =>
+        $"source pids v=0x{_srcVideoPid:x} a=0x{_srcAudioPid:x}, "
+        + $"video {_videoClock.Describe()}, audio {_audioClock.Describe()}, realignments {Realignments}";
+
     /// <summary>Call before each new segment: its tables are read afresh, and ours are repeated at its start.</summary>
     public void BeginSegment()
     {
@@ -370,7 +375,18 @@ public sealed class TsRemapper
 
         public int Realignments { get; private set; }
 
-        public void NewSegment() => _realignedThisSegment = false;
+        private long? _segFirstRaw;
+        private long _segFirstOut;
+
+        public void NewSegment()
+        {
+            _realignedThisSegment = false;
+            _segFirstRaw = null;
+        }
+
+        public string Describe() => _segFirstRaw is { } r
+            ? FormattableString.Invariant($"{r / 90000.0:0.000}s->{_segFirstOut / 90000.0:0.000}s")
+            : "none";
 
         private static long Signed(long d)
         {
@@ -420,6 +436,11 @@ public sealed class TsRemapper
             _lastRaw = raw;
             _lastUnwrapped = unwrapped;
             var output = unwrapped + _shift;
+            if (_segFirstRaw == null)
+            {
+                _segFirstRaw = raw;
+                _segFirstOut = output;
+            }
             if (output > _maxOut)
             {
                 _maxOut = output;

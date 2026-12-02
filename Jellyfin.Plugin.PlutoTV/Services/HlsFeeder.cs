@@ -15,14 +15,44 @@ public sealed partial class HlsFeeder
     private readonly HttpClient _http;
     private readonly ILogger _logger;
     private readonly string _label;
+    private readonly string? _captureDir;
     private readonly Dictionary<string, byte[]> _keys = new();
+    private bool _inAd;
 
-    public HlsFeeder(HttpClient http, ILogger logger, string label)
+    /// <param name="captureDir">When set, every decrypted segment, playlist and a per-segment log are saved here
+    /// for troubleshooting.</param>
+    public HlsFeeder(HttpClient http, ILogger logger, string label, string? captureDir = null)
     {
         _http = http;
         _logger = logger;
         _label = label;
+        _captureDir = captureDir;
+        if (_captureDir != null)
+        {
+            Directory.CreateDirectory(_captureDir);
+        }
     }
+
+    private const int CaptureLimit = 900;
+
+    private void Capture(string name, ReadOnlySpan<byte> data)
+    {
+        if (_captureDir == null || Segments >= CaptureLimit)
+        {
+            return;
+        }
+
+        try
+        {
+            using var f = new FileStream(Path.Join(_captureDir, name), FileMode.Append, FileAccess.Write);
+            f.Write(data);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    private static string Short(Uri uri) => uri.Host + uri.AbsolutePath;
 
     /// <summary>Segments written so far.</summary>
     public int Segments { get; private set; }
@@ -79,10 +109,21 @@ public sealed partial class HlsFeeder
             // Start three segments from the live edge, like players do.
             next ??= list.Ended ? list.Segments[0].Sequence : list.Segments[Math.Max(0, list.Segments.Count - 3)].Sequence;
 
+            Capture("playlists.txt", System.Text.Encoding.UTF8.GetBytes(
+                $"==== {DateTime.UtcNow:O} {Short(new Uri(list.Url))}\n{list.Text}\n"));
             foreach (var seg in list.Segments.Where(s => s.Sequence >= next))
             {
                 var data = await DownloadSegmentAsync(seg, ct).ConfigureAwait(false);
                 next = seg.Sequence + 1;
+                var isAd = seg.Uri.AbsolutePath.Contains("_ad/", StringComparison.OrdinalIgnoreCase);
+                if (isAd != _inAd)
+                {
+                    _inAd = isAd;
+                    _logger.LogInformation(
+                        "Pluto stream {Channel}: {What} at segment {Seq} ({Uri})",
+                        _label, isAd ? "ad break starts" : "programme resumes", seg.Sequence, Short(seg.Uri));
+                }
+
                 if (data == null)
                 {
                     continue;
@@ -93,6 +134,16 @@ public sealed partial class HlsFeeder
                 {
                     remapper.Process(data, buffer);
                     buffer.Position = 0;
+                    Capture($"{seg.Sequence:D10}{(isAd ? "-ad" : string.Empty)}.ts", data);
+                    Capture("feed.ts", buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
+                    Capture("segments.log", System.Text.Encoding.UTF8.GetBytes(
+                        $"{DateTime.UtcNow:O} seq {seg.Sequence} {(isAd ? "AD " : "PRG")} {data.Length} bytes in, {buffer.Length} out, "
+                        + $"{seg.Method} key {(seg.KeyUri == null ? "-" : Short(seg.KeyUri))}, {remapper.Describe()}, {Short(seg.Uri)}\n"));
+                    if (_inAd || remapper.Realignments > 0)
+                    {
+                        _logger.LogDebug("Pluto stream {Channel}: segment {Seq}: {Info}", _label, seg.Sequence, remapper.Describe());
+                    }
+
                     await buffer.CopyToAsync(sink, ct).ConfigureAwait(false);
                 }
 
@@ -141,7 +192,7 @@ public sealed partial class HlsFeeder
     /// <summary>Parses a media playlist. Public so it can be tested on its own.</summary>
     public static Playlist Parse(string text, Uri baseUri)
     {
-        var list = new Playlist { Url = baseUri.ToString() };
+        var list = new Playlist { Url = baseUri.ToString(), Text = text };
         long sequence = 0;
         var target = 6.0;
         string method = "NONE";
@@ -283,6 +334,8 @@ public sealed partial class HlsFeeder
     public sealed class Playlist
     {
         public string Url { get; set; } = string.Empty;
+
+        public string Text { get; set; } = string.Empty;
 
         public List<Segment> Segments { get; } = new();
 

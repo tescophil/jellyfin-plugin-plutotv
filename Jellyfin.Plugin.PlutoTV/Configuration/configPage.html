@@ -288,6 +288,11 @@
                             passes each stream through Jellyfin's ffmpeg first (video is copied, so it costs little CPU).
                             After changing it, run <b>Refresh Guide Data</b> so Jellyfin picks up the new stream links.
                         </div>
+                        <label class="emby-checkbox-label"><input id="CaptureStreams" type="checkbox" is="emby-checkbox" /><span>Troubleshooting: save each tuned stream to Jellyfin's cache folder</span></label>
+                        <div class="fieldDescription">
+                            Saves the decrypted stream pieces, playlists and a per-piece log under <code>&lt;cache&gt;/plutotv-capture/</code>
+                            (about 1 MB per second of video, up to an hour per tune). Only turn this on while reproducing a problem.
+                        </div>
                         <label class="emby-checkbox-label"><input id="RefreshJellyfinGuide" type="checkbox" is="emby-checkbox" /><span>Refresh Jellyfin's guide after each plugin refresh (recommended)</span></label>
                         <div class="fieldDescription">
                             Clears Jellyfin's saved copy of the guide and runs its <b>Refresh Guide</b> task when the plugin finishes, so
@@ -575,7 +580,7 @@
             var sourceFields = ['KnownRegions', 'BootUrl', 'BootParameters', 'ChannelsUrl', 'GuideChannelsUrl', 'CategoriesUrl', 'StreamTemplate', 'UserAgent'];
             var textFields = ['Regions', 'ServerBaseUrl', 'GroupBy', 'ExcludeGroups', 'ExcludeChannels', 'CategoryRules'].concat(sourceFields);
             var numFields = { ChannelNumberStart: 0, GuideHours: 24, FailureThreshold: 2, CheckConcurrency: 4 };
-            var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions', 'RemuxStreams', 'RefreshJellyfinGuide'];
+            var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions', 'RemuxStreams', 'RefreshJellyfinGuide', 'CaptureStreams'];
 
             function loadConfig() {
                 Dashboard.showLoadingMsg();
