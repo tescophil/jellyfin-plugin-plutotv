@@ -36,8 +36,9 @@ public sealed class TsRemapper
     private byte _ccPat = 0x0F;
     private byte _ccPmt = 0x0F;
     private bool _tablesDue = true;
-    private readonly Clock _videoClock = new(3003);
-    private readonly Clock _audioClock = new(1920);
+    private bool _discontinuity;
+    private readonly Clock _videoClock = new(3003, false);
+    private readonly Clock _audioClock = new(1920, true);
 
     public TsRemapper()
     {
@@ -53,9 +54,28 @@ public sealed class TsRemapper
         $"source pids v=0x{_srcVideoPid:x} a=0x{_srcAudioPid:x}, "
         + $"video {_videoClock.Describe()}, audio {_audioClock.Describe()}, realignments {Realignments}";
 
+    /// <summary>
+    /// Describes the last join (the start of a new piece, such as an ad) if the most recent segment began one,
+    /// otherwise null. Used for logs.
+    /// </summary>
+    public string? LastJoin { get; private set; }
+
+    /// <summary>
+    /// How far apart the audio and video tracks had drifted at the last join, in seconds (positive when audio had
+    /// run on past video). The join closes the gap, so this is what would have become lasting drift.
+    /// </summary>
+    public double LastJoinSkew { get; private set; }
+
+    /// <summary>Number of joins (new pieces) seen so far.</summary>
+    public int Joins { get; private set; }
+
     /// <summary>Call before each new segment: its tables are read afresh, and ours are repeated at its start.</summary>
-    public void BeginSegment()
+    /// <param name="discontinuity">True when the playlist marks a discontinuity (a new piece, such as an ad) or a
+    /// segment was skipped, so both tracks are re-anchored together whatever their timestamps say.</param>
+    public void BeginSegment(bool discontinuity = false)
     {
+        _discontinuity = discontinuity;
+        LastJoin = null;
         _srcPmtPid = -1;
         _srcVideoPid = -1;
         _srcAudioPid = -1;
@@ -74,6 +94,7 @@ public sealed class TsRemapper
         }
 
         input = input[start..];
+        AnchorIfJoin(input);
         var packet = new byte[PacketSize];
         while (input.Length >= PacketSize)
         {
@@ -137,6 +158,145 @@ public sealed class TsRemapper
 
             output.Write(packet);
         }
+    }
+
+    /// <summary>
+    /// Looks at the segment's first timestamps before rewriting it. When this segment starts a new piece (marked
+    /// by the playlist, or because a track's clock jumped), audio and video are re-anchored together: both start
+    /// where the later of the two tracks ended, keeping the new piece's own small audio/video offset. Anchoring the
+    /// tracks separately would let a piece whose audio is shorter (or missing) than its video push the two tracks
+    /// apart for good, which is what put video seconds behind audio after ad breaks.
+    /// </summary>
+    private void AnchorIfJoin(ReadOnlySpan<byte> input)
+    {
+        long? v0 = null, a0 = null, vFirst = null;
+        var videoPes = 0;
+        var packet = new byte[PacketSize];
+        for (var at = 0; at + PacketSize <= input.Length && (videoPes < 8 || a0 == null); at += PacketSize)
+        {
+            if (input[at] != 0x47)
+            {
+                break;
+            }
+
+            input.Slice(at, PacketSize).CopyTo(packet);
+            var pid = ((packet[1] & 0x1F) << 8) | packet[2];
+            if (pid == 0)
+            {
+                ReadPat(packet);
+            }
+            else if (pid == _srcPmtPid)
+            {
+                ReadPmt(packet);
+            }
+            else if (pid == _srcVideoPid && TryReadPts(packet, out var vp))
+            {
+                vFirst ??= vp;
+                // B-frames come out of order: the piece starts at the lowest of its first few timestamps.
+                v0 = v0 == null || Clock.Signed(vp - v0.Value) < 0 ? vp : v0;
+                videoPes++;
+            }
+            else if (pid == _srcAudioPid && a0 == null && TryReadPts(packet, out var ap))
+            {
+                a0 = ap;
+            }
+        }
+
+        if (v0 == null && a0 == null)
+        {
+            return;
+        }
+
+        var started = _videoClock.Started || _audioClock.Started;
+        var join = !started || _discontinuity
+                   || (v0 != null && _videoClock.Started && _videoClock.Jumps(vFirst!.Value))
+                   || (a0 != null && _audioClock.Started && _audioClock.Jumps(a0.Value))
+                   || (v0 != null && !_videoClock.Started)
+                   || (a0 != null && !_audioClock.Started);
+        if (!join)
+        {
+            return;
+        }
+
+        long target;
+        double skew = 0;
+        if (!started)
+        {
+            target = 10 * 90000;
+        }
+        else
+        {
+            var vEnd = _videoClock.Started ? _videoClock.End : long.MinValue;
+            var aEnd = _audioClock.Started ? _audioClock.End : long.MinValue;
+            target = Math.Max(vEnd, aEnd);
+            if (_videoClock.Started && _audioClock.Started)
+            {
+                skew = (aEnd - vEnd) / 90000.0;
+            }
+        }
+
+        long vOut = target, aOut = target;
+        string offset = "-";
+        if (v0 != null && a0 != null)
+        {
+            var d = Clock.Signed(a0.Value - v0.Value);
+            if (Math.Abs(d) <= SyncLimit)
+            {
+                // Keep the piece's own small offset between its audio and video.
+                vOut = target + (d < 0 ? -d : 0);
+                aOut = target + (d > 0 ? d : 0);
+                offset = FormattableString.Invariant($"{d / 90000.0:+0.000;-0.000}s");
+            }
+            else
+            {
+                offset = FormattableString.Invariant($"{d / 90000.0:+0.0;-0.0}s, ignored");
+            }
+        }
+
+        if (v0 != null)
+        {
+            _videoClock.Anchor(v0.Value, vOut);
+        }
+
+        if (a0 != null)
+        {
+            _audioClock.Anchor(a0.Value, aOut);
+        }
+
+        if (started)
+        {
+            Joins++;
+            LastJoinSkew = skew;
+            LastJoin = FormattableString.Invariant(
+                $"join {Joins}{(_discontinuity ? string.Empty : " (unmarked)")}: tracks had drifted {skew:+0.000;-0.000}s apart, now both resume at {target / 90000.0:0.000}s; new piece {(v0 == null ? "has no video" : a0 == null ? "has no audio" : "audio-video offset " + offset)}");
+        }
+    }
+
+    private const long SyncLimit = 2 * 90000;
+
+    private static bool TryReadPts(byte[] p, out long pts)
+    {
+        pts = 0;
+        var adaptation = (p[3] >> 4) & 0x3;
+        var offset = 4;
+        if ((p[1] & 0x40) == 0 || adaptation == 2)
+        {
+            return false;
+        }
+
+        if (adaptation == 3)
+        {
+            offset += 1 + p[4];
+        }
+
+        if (offset + 14 > PacketSize || p[offset] != 0 || p[offset + 1] != 0 || p[offset + 2] != 1
+            || (p[offset + 7] & 0x80) == 0)
+        {
+            return false;
+        }
+
+        pts = ReadTs(p, offset + 9);
+        return true;
     }
 
     private static ReadOnlySpan<byte> Section(byte[] p)
@@ -358,15 +518,18 @@ public sealed class TsRemapper
         private const long JumpLimit = 90000; // a jump over one second is a join, not real time passing
         private const long SyncLimit = 2 * 90000;
         private readonly long _frame;
+        private long _step;
+        private readonly bool _isAudio;
         private long _lastRaw;
         private long _lastUnwrapped;
         private long _shift;
         private long _maxOut = long.MinValue;
         private bool _realignedThisSegment;
 
-        public Clock(long frameTicks)
+        public Clock(long frameTicks, bool isAudio)
         {
             _frame = frameTicks;
+            _isAudio = isAudio;
         }
 
         public Clock Other { get; set; } = null!;
@@ -388,7 +551,23 @@ public sealed class TsRemapper
             ? FormattableString.Invariant($"{r / 90000.0:0.000}s->{_segFirstOut / 90000.0:0.000}s")
             : "none";
 
-        private static long Signed(long d)
+        /// <summary>Where this track's output ends: its last timestamp plus one frame (or packet) length.</summary>
+        public long End => _maxOut + (_isAudio && _step > 0 ? _step : _frame);
+
+        /// <summary>True when <paramref name="raw"/> is too far from this track's last timestamp to be a continuation.</summary>
+        public bool Jumps(long raw) => Math.Abs(Signed(raw - _lastRaw)) > JumpLimit;
+
+        /// <summary>Starts a new piece: <paramref name="raw"/> maps to <paramref name="output"/>.</summary>
+        public void Anchor(long raw, long output)
+        {
+            _lastRaw = raw;
+            _lastUnwrapped = raw;
+            _shift = output - raw;
+            _realignedThisSegment = true;
+            Started = true;
+        }
+
+        public static long Signed(long d)
         {
             d %= Wrap;
             if (d >= Wrap / 2)
@@ -430,6 +609,10 @@ public sealed class TsRemapper
                 if (Math.Abs(delta) > JumpLimit)
                 {
                     Realign(raw, unwrapped);
+                }
+                else if (delta > 0 && delta < 45000)
+                {
+                    _step = delta;
                 }
             }
 

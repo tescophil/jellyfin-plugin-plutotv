@@ -73,8 +73,9 @@ public class StreamRemuxer
             "-map", "0:v:0", "-map", "0:a:0?",
             "-c:v", "copy",
             "-c:a", "aac", "-b:a", "192k", "-af", "aresample=async=1",
-            // Treat any timestamp jump over a second as a join to smooth out, not as real time passing.
-            "-dts_delta_threshold", "1",
+            // The plugin already joins the pieces seamlessly, so ffmpeg must not "correct" timestamps itself: a gap
+            // left in one track (an ad with no sound) is real and is filled with silence by aresample instead.
+            "-dts_delta_threshold", "100000",
             "-max_muxing_queue_size", "2048"
         };
         if (offsetSeconds > 0)

@@ -78,6 +78,7 @@ public sealed partial class HlsFeeder
         var remapper = new TsRemapper();
         long? next = null;
         var playlistFailures = 0;
+        var skipped = false;
 
         while (!ct.IsCancellationRequested)
         {
@@ -126,10 +127,12 @@ public sealed partial class HlsFeeder
 
                 if (data == null)
                 {
+                    skipped = true;
                     continue;
                 }
 
-                remapper.BeginSegment();
+                remapper.BeginSegment(seg.Discontinuity || skipped);
+                skipped = false;
                 using (var buffer = new MemoryStream(data.Length))
                 {
                     remapper.Process(data, buffer);
@@ -138,8 +141,15 @@ public sealed partial class HlsFeeder
                     Capture("feed.ts", buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
                     Capture("segments.log", System.Text.Encoding.UTF8.GetBytes(
                         $"{DateTime.UtcNow:O} seq {seg.Sequence} {(isAd ? "AD " : "PRG")} {data.Length} bytes in, {buffer.Length} out, "
-                        + $"{seg.Method} key {(seg.KeyUri == null ? "-" : Short(seg.KeyUri))}, {remapper.Describe()}, {Short(seg.Uri)}\n"));
-                    if (_inAd || remapper.Realignments > 0)
+                        + $"{seg.Method} key {(seg.KeyUri == null ? "-" : Short(seg.KeyUri))}, {remapper.Describe()}{(remapper.LastJoin is { } j ? ", " + j : string.Empty)}, {Short(seg.Uri)}\n"));
+                    if (remapper.LastJoin is { } join)
+                    {
+                        // A join that had to close a real gap between audio and video is worth seeing in the log.
+                        _logger.Log(
+                            Math.Abs(remapper.LastJoinSkew) >= 0.5 ? LogLevel.Information : LogLevel.Debug,
+                            "Pluto stream {Channel}: segment {Seq}: {Join}", _label, seg.Sequence, join);
+                    }
+                    else if (_inAd || remapper.Realignments > 0)
                     {
                         _logger.LogDebug("Pluto stream {Channel}: segment {Seq}: {Info}", _label, seg.Sequence, remapper.Describe());
                     }
@@ -198,6 +208,7 @@ public sealed partial class HlsFeeder
         string method = "NONE";
         Uri? keyUri = null;
         byte[]? iv = null;
+        var discontinuity = false;
         var lines = text.Split('\n').Select(l => l.Trim()).ToList();
         var index = 0;
         foreach (var line in lines)
@@ -219,6 +230,11 @@ public sealed partial class HlsFeeder
                 var v = IvRx().Match(line);
                 iv = v.Success ? Convert.FromHexString(v.Groups[1].Value.PadLeft(32, '0')[^32..]) : null;
             }
+            else if (line.StartsWith("#EXT-X-DISCONTINUITY", StringComparison.Ordinal)
+                     && !line.StartsWith("#EXT-X-DISCONTINUITY-SEQUENCE", StringComparison.Ordinal))
+            {
+                discontinuity = true;
+            }
             else if (line.StartsWith("#EXT-X-ENDLIST", StringComparison.Ordinal))
             {
                 list.Ended = true;
@@ -231,8 +247,10 @@ public sealed partial class HlsFeeder
                     Uri = new Uri(baseUri, line),
                     Method = method,
                     KeyUri = keyUri,
-                    Iv = iv
+                    Iv = iv,
+                    Discontinuity = discontinuity
                 });
+                discontinuity = false;
                 index++;
             }
         }
@@ -355,5 +373,8 @@ public sealed partial class HlsFeeder
         public Uri? KeyUri { get; init; }
 
         public byte[]? Iv { get; init; }
+
+        /// <summary>True when the playlist marks this segment as the start of a new piece (#EXT-X-DISCONTINUITY).</summary>
+        public bool Discontinuity { get; init; }
     }
 }
