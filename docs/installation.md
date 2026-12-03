@@ -64,21 +64,14 @@ The result is `dist/Pluto_TV_<version>/` (copy it into the plugins directory as 
 ## First-time setup
 
 1. Open **Dashboard > Plugins > Pluto TV**. A newly installed plugin should show as *Active*.
-2. **Lineup** tab: check **Your regions**. `local` is your server's own location. Save.
-3. **Channels** tab: click **Refresh channels and check streams now**. The progress bar shows the run, which takes
-   a few minutes the first time because every region is listed and your own channels are checked.
-4. **Live TV setup** tab: click **Add to Live TV**. This creates:
-   - an **M3U tuner** called *Pluto TV (plugin)*, and
-   - an **XMLTV guide provider**,
-
-   under **Dashboard > Live TV**. If the button reports an error on your server, add them by hand using the two
-   URLs shown on that tab (Live TV > Tuner Devices > M3U, and Live TV > TV Guide Data Providers > XMLTV).
-5. **Dashboard > Scheduled Tasks**, run **Refresh Guide Data**, and wait for it to finish. Channels and guide data
-   then appear under **Live TV**.
-6. If you used a Docker scraper or a stream proxy (like SynthIPTV or ThreadFin) for Pluto before, stop it and remove
+   When Jellyfin starts, the plugin adds an **M3U tuner** called *Pluto TV (plugin)* and an **XMLTV guide
+   provider** under **Dashboard > Live TV** by itself. The badge at the top of the page says *Added to Live TV*.
+2. Optional: click **Show advanced**, then on the **Lineup** tab, check **Your regions**. `local` is your server's own location.
+3. **Channels** tab: click **Refresh Channels**. The progress bar shows the run, which takes a few minutes the first
+   time. When it finishes, Jellyfin's guide refreshes and the channels appear under **Live TV**.
+4. If you used a Docker scraper or a stream proxy (like SynthIPTV or ThreadFin) for Pluto before, stop it and remove
    its old tuner and guide entries so channels do not appear twice.
 
-> **Server address.** The playlist contains links back to your Jellyfin server. The plugin builds them from the
-> address you used in the browser when you clicked *Add to Live TV*. If Jellyfin cannot reach itself on that
-> address, set **Server URL override** on the *Live TV setup* tab (for example `http://127.0.0.1:8096`) and click
-> *Add to Live TV* again.
+> **Server address.** The tuner points at the server's own local address. If Jellyfin cannot reach itself on that
+> address, set **Server URL override** on the *Advanced* tab (for example `http://192.168.1.10:8096`) and save; the
+> plugin updates its tuner and guide entries.

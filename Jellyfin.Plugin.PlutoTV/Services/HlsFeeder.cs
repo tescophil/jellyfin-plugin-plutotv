@@ -95,9 +95,11 @@ public sealed partial class HlsFeeder
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException && !ct.IsCancellationRequested)
             {
+                Activity.Add(ActivityKind.Warning, "Playlist unreadable: " + HealthChecker.Sanitize(ex.Message), _label);
                 if (++playlistFailures >= 3)
                 {
                     _logger.LogWarning("Pluto stream {Channel}: playlist unreadable ({Error}); stopping", _label, ex.Message);
+                    Activity.Add(ActivityKind.Warning, "Playlist unreadable; starting over", _label);
                     return;
                 }
 
@@ -129,6 +131,7 @@ public sealed partial class HlsFeeder
                     _logger.LogInformation(
                         "Pluto stream {Channel}: {What} at segment {Seq} ({Uri})",
                         _label, isAd ? "ad break starts" : "programme resumes", seg.Sequence, Short(seg.Uri));
+                    Activity.Add(ActivityKind.Ad, isAd ? "Ad break starts" : "Programme resumes", _label);
                 }
 
                 if (data == null)
@@ -174,6 +177,12 @@ public sealed partial class HlsFeeder
                     {
                         _logger.LogInformation(
                             "Pluto stream {Channel}: segment {Seq} has no sound; filling with silence", _label, seg.Sequence);
+                        Activity.Add(ActivityKind.Silence, $"Segment {seg.Sequence} has no sound; filling with silence", _label);
+                    }
+
+                    if (silence <= 0 && _filling)
+                    {
+                        Activity.Add(ActivityKind.Silence, "Sound is back", _label);
                     }
 
                     _filling = silence > 0;
@@ -183,6 +192,7 @@ public sealed partial class HlsFeeder
                         _logger.Log(
                             Math.Abs(remapper.LastJoinSkew) >= 0.5 ? LogLevel.Information : LogLevel.Debug,
                             "Pluto stream {Channel}: segment {Seq}: {Join}", _label, seg.Sequence, join);
+                        Activity.Add(ActivityKind.Join, "Stitched next piece: " + join, _label);
                     }
                     else if (_inAd || remapper.Realignments > 0)
                     {
@@ -199,6 +209,7 @@ public sealed partial class HlsFeeder
             if (list.Ended)
             {
                 _logger.LogInformation("Pluto stream {Channel}: playlist ended", _label);
+                Activity.Add(ActivityKind.Warning, "Pluto's playlist ended", _label);
                 return;
             }
 
@@ -232,6 +243,7 @@ public sealed partial class HlsFeeder
             if (audio != null)
             {
                 _logger.LogInformation("Pluto stream {Channel}: sound is a separate track; following both", _label);
+                Activity.Add(ActivityKind.Stream, "Sound is a separate track; following both", _label);
             }
 
             text = await GetTextAsync(url, ct).ConfigureAwait(false);
@@ -328,6 +340,7 @@ public sealed partial class HlsFeeder
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException && !ct.IsCancellationRequested)
         {
             _logger.LogDebug("Pluto stream {Channel}: sound playlist unreadable ({Error})", _label, ex.Message);
+            Activity.Add(ActivityKind.Warning, "Sound playlist unreadable: " + HealthChecker.Sanitize(ex.Message), _label);
         }
     }
 
@@ -456,12 +469,15 @@ public sealed partial class HlsFeeder
 
     private async Task<byte[]?> DownloadSegmentAsync(Segment seg, CancellationToken ct)
     {
+        // Short attempts: a live segment normally arrives in a second or two, and the stream's watchdog restarts
+        // ffmpeg after 15 seconds without data, so one hung request must not use up that time on its own.
         for (var attempt = 1; attempt <= 2; attempt++)
         {
+            var started = Environment.TickCount64;
             try
             {
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                cts.CancelAfter(TimeSpan.FromSeconds(20));
+                cts.CancelAfter(TimeSpan.FromSeconds(8));
                 using var req = new HttpRequestMessage(HttpMethod.Get, seg.Uri);
                 req.Headers.TryAddWithoutValidation("User-Agent", PlutoClient.UserAgent);
                 using var resp = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
@@ -473,15 +489,28 @@ public sealed partial class HlsFeeder
                     data = Decrypt(data, key, seg.Iv ?? SequenceIv(seg.Sequence));
                 }
 
+                var took = (Environment.TickCount64 - started) / 1000.0;
+                if (took >= 5)
+                {
+                    Activity.Add(ActivityKind.Warning, FormattableString.Invariant($"Pluto was slow: {Path.GetFileName(seg.Uri.AbsolutePath)} took {took:0.0}s"), _label);
+                }
+
                 return data;
             }
             catch (Exception ex) when ((ex is HttpRequestException or TaskCanceledException or IOException or CryptographicException)
                                        && !ct.IsCancellationRequested)
             {
+                var what = ex is TaskCanceledException ? "no answer in 8s" : HealthChecker.Sanitize(ex.Message);
+                if (attempt == 1)
+                {
+                    Activity.Add(ActivityKind.Warning, $"Download failed ({what}): {Path.GetFileName(seg.Uri.AbsolutePath)}; trying again", _label);
+                }
+
                 if (attempt == 2)
                 {
                     _logger.LogWarning(
                         "Pluto stream {Channel}: skipping a segment ({Error})", _label, HealthChecker.Sanitize(ex.Message));
+                    Activity.Add(ActivityKind.Warning, "Skipping a segment: " + HealthChecker.Sanitize(ex.Message), _label);
                 }
             }
         }

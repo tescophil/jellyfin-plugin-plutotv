@@ -57,20 +57,11 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public string VideoMode { get; set; } = "Copy";
 
-    /// <summary>
-    /// Repackage each stream with ffmpeg into one continuous MPEG-TS feed before Jellyfin sees it. Smooths the
-    /// timestamp jumps at Pluto's ad and programme joins, which otherwise freeze playback.
-    /// </summary>
-    public bool RemuxStreams { get; set; } = true;
-
     /// <summary>After each plugin refresh, clear Jellyfin's saved guide and run its Refresh Guide task.</summary>
     public bool RefreshJellyfinGuide { get; set; } = true;
 
     /// <summary>Troubleshooting: save the decrypted stream pieces of each tuned channel to Jellyfin's cache folder.</summary>
     public bool CaptureStreams { get; set; }
-
-    /// <summary>0 keeps Pluto's own channel numbers; otherwise numbering starts here.</summary>
-    public int ChannelNumberStart { get; set; }
 
     /// <summary>"genre" or "region".</summary>
     public string GroupBy { get; set; } = "genre";
@@ -120,7 +111,7 @@ public class PluginConfiguration : BasePluginConfiguration
     public string ExcludeChannels { get; set; } = string.Empty;
 
     /// <summary>How many hours of guide data to fetch.</summary>
-    public int GuideHours { get; set; } = 24;
+    public int GuideHours { get; set; } = 48;
 
     public bool HealthChecksEnabled { get; set; } = true;
 
@@ -137,8 +128,11 @@ public class PluginConfiguration : BasePluginConfiguration
 
     public int CheckConcurrency { get; set; } = 4;
 
-    /// <summary>Ids written by "Add to Live TV" so it can update its own entries instead of duplicating them.</summary>
+    /// <summary>Ids of the tuner and guide entries the plugin adds to Live TV, so it can update its own entries instead of duplicating them.</summary>
     public string RegisteredTunerId { get; set; } = string.Empty;
 
     public string RegisteredListingId { get; set; } = string.Empty;
+
+    /// <summary>Which one-off settings upgrades have run (1 = 1.1.4: 48 hours of guide, daily 3am refresh).</summary>
+    public int SettingsVersion { get; set; }
 }

@@ -2,13 +2,18 @@
 
 Everything is under **Dashboard > Plugins > Pluto TV**. The **Save** button on any settings tab saves all of them.
 
+Only the **Channels** and **Log** tabs show at first. **Show advanced** (at the right of the tab bar) adds the
+Lineup, Stream checks, Playback and Sources tabs; the browser remembers your choice.
+
 ## Channels tab
 
 The day-to-day view. It is a table of every channel Pluto lists.
 
-- **Refresh channels and check streams now** starts the same job as the scheduled task, with a progress bar.
-  While it runs, the line below the button says so; afterwards it shows the totals, for example
-  *"192 channels Working, 1 Hidden and 1417 Available"*.
+- **Refresh Channels** starts the same job as the scheduled task, with a progress bar. When it finishes, Jellyfin's
+  guide is refreshed too.
+- **Totals** (the cards under the button): how many channels are Working, Hidden and Available. Click one to show
+  only those channels.
+- The badge at the top right says whether the plugin is in Jellyfin's Live TV. It adds itself at startup.
 - **Tick box** (first column): include the channel in the checked and exported lineup. A channel you tick or
   untick by hand stays that way. Channels you have not touched follow your region and exclusion settings.
   Changes apply from the next refresh, and a newly ticked channel shows as *Pending check* until then.
@@ -25,13 +30,12 @@ The day-to-day view. It is a table of every channel Pluto lists.
 | Setting | What it does |
 | --- | --- |
 | Your regions | One per line: `code` or `code,ip-address`. These regions are always fetched and their channels are ticked by default. `local` uses the server's own location. For another country use an IP address located there, for example `gb,81.2.69.142`. |
-| Hours of guide data | How much guide data to fetch for ticked channels (1-72). |
-| Also list the channels of every known region | Fetches the other regions too, so you can see and tick their channels (shown as *Available*). Switch off to fetch only your own regions. The list of regions is on the *Data sources* tab. |
+| Hours of guide data | How much guide data to fetch for ticked channels (1-72, default 48). |
+| Also list the channels of every known region | Fetches the other regions too, so you can see and tick their channels (shown as *Available*). Switch off to fetch only your own regions. The list of regions is on the *Advanced* tab. |
 | Group channels by | Category (Movies, Sports, Kids...) or region. |
 | Use Pluto's own category lists | Replaces the per-channel category with Pluto's category lists. Recommended. |
 | Manual group overrides | One `regex => Group name` per line. The regex is matched against the channel name; the first match wins. Example: `(?i)^(Mayday\|Wildest) => Documentaries`. |
 | Exclude groups / Exclude channels | Regexes. Matching channels are not ticked by default (you can still tick them by hand). |
-| Start channel numbers at | `0` keeps Pluto's numbers; otherwise ticked channels are numbered from this value in order. |
 
 ## Stream checks tab
 
@@ -44,9 +48,9 @@ The day-to-day view. It is a table of every channel Pluto lists.
 | Channels checked at once | Default 4. Raise carefully; Pluto may rate-limit. |
 | Also run ffmpeg on each stream | Experimental. Currently fails on Pluto's encrypted streams. Leave off. |
 
-## Data sources tab
+## Sources tab
 
-Where the data comes from. Leave a field blank to use the built-in default (shown in grey).
+Where the data comes from, plus connection and troubleshooting options. Leave a field blank to use the built-in default (shown in grey).
 
 | Setting | Default |
 | --- | --- |
@@ -66,28 +70,38 @@ The region IP addresses come from the older scraper's configuration. They can go
 load, replace its IP with a current one from that country. Changing an address helps only if the new one returns the
 same kind of data as before.
 
-## Live TV setup tab
+**Server URL override** (optional): the plugin adds its tuner to Live TV using the server's local address
+(for example `http://127.0.0.1:8096`). Set this only if Jellyfin cannot reach itself that way.
 
-Shows the playlist and guide URLs, the **Add to Live TV** button, and a **Server URL override**. The URLs contain a
-secret access key; see [How it works](how-it-works.md#security).
+**Troubleshooting: save each tuned stream** writes the decrypted stream pieces to `<cache>/plutotv-capture/`. Leave
+it off unless you are reproducing a problem.
 
-**Repackage streams for smooth playback** (on by default) passes each stream through Jellyfin's ffmpeg before
-Jellyfin plays it, which stops playback freezing at Pluto's ad breaks (see
-[How it works](how-it-works.md#playing-a-channel)). Turning it on or off changes every stream link, so run
-**Refresh Guide Data** afterwards; Jellyfin then replaces its channel list.
+## Playback tab
 
-**Video when repackaging** (default *Copy as it is*) can instead re-encode every channel to one fixed 720p or 1080p
+Every stream is repackaged by the plugin through Jellyfin's ffmpeg, which stops playback freezing at Pluto's ad
+breaks (see [How it works](how-it-works.md#playing-a-channel)).
+
+**Video** (default *Copy as it is*) can instead re-encode every channel to one fixed 720p or 1080p
 picture at 30 fps. Use it only if playback freezes at ad breaks while Jellyfin is transcoding: Pluto switches between
 1080p programmes and 720p ads, and some hardware encoders (a Raspberry Pi's, for one) jam at that switch. It uses the
 hardware encoder set under *Dashboard > Playback > Transcoding*, or software (x264) if there is none or it fails to
 start. Software encoding needs a reasonably powerful CPU. It applies to streams started after saving.
 
-**Refresh Jellyfin's guide after each plugin refresh** (on by default) deletes Jellyfin's saved copy of the Pluto
+**Refresh Jellyfin's guide after each channel refresh** (on by default) deletes Jellyfin's saved copy of the Pluto
 guide and starts Jellyfin's *Refresh Guide* task whenever the plugin finishes a refresh. Jellyfin otherwise reuses a
 downloaded guide for up to an hour, so new programmes could take a while to appear. With this on you do not need a
 schedule of your own for Refresh Guide Data.
 
 ## Log tab
 
-The last run's summary (counts, category result, region errors), the most common failure reasons, and raw
-**diagnostic samples** from a few failing channels (tokens removed). Include these when you report a problem.
+**Activity**: a live, timestamped list of what the plugin is doing, newest at the bottom, colour-coded by kind:
+streams starting, stopping and restarting, ad breaks, stitching (each join between programme and ad pieces, with
+how far sound and picture had to be moved), silence fills for pieces with no sound, refreshes, Live TV setup,
+warnings and errors. Click a kind above the list to hide or show it. The last 1000 entries are kept in memory (they
+start empty when Jellyfin restarts). **Copy** puts the list on the clipboard; **Clear** empties it.
+
+Each refresh also writes its results to the log: channels per region, whether Pluto's category list was read, every
+channel that failed its stream check with the reason, the most common problems, and the totals.
+
+With **Show advanced** on, raw **diagnostic samples** from a few failing channels (tokens removed) appear below the
+log. Include these when you report a problem.

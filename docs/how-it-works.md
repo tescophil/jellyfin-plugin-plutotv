@@ -24,7 +24,7 @@ Jellyfin itself and fills them with the channels you chose.
 
 ## A refresh, step by step
 
-A refresh runs as a Jellyfin scheduled task (startup, every 6 hours, or the button on the Channels tab).
+A refresh runs as a Jellyfin scheduled task (startup, every day at 3am, or the button on the Channels tab).
 
 1. **Regions.** The plugin works out which regions to list: yours, plus (optionally) every known region.
 2. **Session.** For each region it asks `boot.pluto.tv` for a session, sending the same parameters Pluto's web
@@ -75,11 +75,10 @@ encoder, or x264 if there is none or it fails. That avoids the picture-size swit
 stops reading. If the playlist ends or nothing arrives for 15 seconds, the plugin starts again on a fresh Pluto
 session, continuing the timestamps from the last frame it sent.
 
-Leave **Read input at native frame rate** and **Ignore DTS** off on the M3U tuner: the plugin already paces the
-feed and cleans its timestamps, and with them on Jellyfin's ffmpeg can freeze at ad breaks.
+The plugin keeps **Read input at native frame rate** and **Ignore DTS** off on its M3U tuner (it turns them off
+if they are on): it already paces the feed and cleans its timestamps, and with them on Jellyfin's ffmpeg can freeze
+at ad breaks.
 
-With **Repackage streams** turned off on the *Live TV setup* tab, entries use
-`/PlutoTV/stream/<region>/<channelId>.m3u8` instead, which answers with an HTTP redirect to Pluto's own HLS stream.
 
 ## The health check
 
@@ -135,10 +134,10 @@ All under `/PlutoTV/` on your Jellyfin server.
 
 Jellyfin's Live TV fetches the playlist, guide and streams without logging in, so those three endpoints are
 protected by a random **access key** in the URL instead, checked in constant time. The key is created when the
-plugin is first used and is part of the URLs on the *Live TV setup* tab; treat those URLs as private. Everything
+plugin is first used and is part of the tuner and guide URLs the plugin writes into Live TV; treat those URLs as private. Everything
 the settings page uses requires a Jellyfin administrator. The icon endpoint is open, but only serves pictures of
-channel names. Apart from its own data folder, the only thing the plugin changes is Jellyfin's Live TV settings, and only when you
-click *Add to Live TV*. It contacts nothing except Pluto's services.
+channel names. Apart from its own data folder, the only thing the plugin changes is Jellyfin's Live TV settings: at startup, after
+a refresh and when its settings are saved, it adds or repairs its own tuner and guide entries. It contacts nothing except Pluto's services.
 
 ## Storage
 

@@ -3,16 +3,18 @@ using MediaBrowser.Model.Tasks;
 
 namespace Jellyfin.Plugin.PlutoTV.ScheduledTasks;
 
-/// <summary>Keeps channels, guide and stream health fresh. Runs at startup and every few hours.</summary>
+/// <summary>Keeps channels, guide and stream health fresh. Runs at startup and every day at 3am.</summary>
 public class RefreshTask : IScheduledTask
 {
     private readonly PlutoService _service;
     private readonly GuideRefresher _guide;
+    private readonly LiveTvRegistrar _registrar;
 
-    public RefreshTask(PlutoService service, GuideRefresher guide)
+    public RefreshTask(PlutoService service, GuideRefresher guide, LiveTvRegistrar registrar)
     {
         _service = service;
         _guide = guide;
+        _registrar = registrar;
     }
 
     public string Name => "Refresh Pluto TV channels and check streams";
@@ -27,6 +29,7 @@ public class RefreshTask : IScheduledTask
     public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
         await _service.RefreshAsync(true, progress, cancellationToken).ConfigureAwait(false);
+        _registrar.Ensure();
         if (Plugin.Instance!.Configuration.RefreshJellyfinGuide)
         {
             _guide.Run();
@@ -38,8 +41,8 @@ public class RefreshTask : IScheduledTask
         yield return new TaskTriggerInfo { Type = TaskTriggerInfoType.StartupTrigger };
         yield return new TaskTriggerInfo
         {
-            Type = TaskTriggerInfoType.IntervalTrigger,
-            IntervalTicks = TimeSpan.FromHours(6).Ticks
+            Type = TaskTriggerInfoType.DailyTrigger,
+            TimeOfDayTicks = TimeSpan.FromHours(3).Ticks
         };
     }
 }

@@ -30,19 +30,34 @@ public class PlaylistBuilder
         {
             var c = v.Channel;
             sb.Append("#EXTINF:-1 tvg-id=\"").Append(Attr(TvgId(c)))
-              .Append("\" tvg-chno=\"").Append(v.Number.ToString(CultureInfo.InvariantCulture))
               .Append("\" tvg-name=\"").Append(Attr(c.Name))
               .Append('"');
             sb.Append(" tvg-logo=\"").Append(Attr(LogoOf(baseUrl, c))).Append('"');
 
-            sb.Append(" group-title=\"").Append(Attr(v.Group)).Append("\",").Append(c.Name.Replace(',', ' ')).Append('\n');
-            // Remuxed: a continuous .ts feed Jellyfin can buffer and share. Otherwise: a redirect to Pluto's own HLS.
-            var (path, ext) = cfg.RemuxStreams ? ("live", ".ts") : ("stream", ".m3u8");
-            sb.Append(baseUrl).Append("/PlutoTV/").Append(path).Append('/').Append(Uri.EscapeDataString(c.Region)).Append('/')
-              .Append(Uri.EscapeDataString(c.PlutoId)).Append(ext).Append("?key=").Append(Uri.EscapeDataString(cfg.AccessKey)).Append('\n');
+            sb.Append(" group-title=\"").Append(Attr(v.Group)).Append("\",").Append(M3uName(c.Name)).Append('\n');
+            // A continuous .ts feed the plugin builds from Pluto's HLS, which Jellyfin can buffer and share.
+            sb.Append(baseUrl).Append("/PlutoTV/live/").Append(Uri.EscapeDataString(c.Region)).Append('/')
+              .Append(Uri.EscapeDataString(c.PlutoId)).Append(".ts?key=").Append(Uri.EscapeDataString(cfg.AccessKey)).Append('\n');
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// The name after the comma in #EXTINF. No channel numbers are sent, and Jellyfin then reads a leading number
+    /// in the name ("24 Hour Movies") as the channel number and cuts it from the name. A no-break space after
+    /// that first word stops it, and looks the same.
+    /// </summary>
+    private static string M3uName(string name)
+    {
+        name = name.Replace(',', ' ').Trim();
+        var space = name.IndexOf(' ', StringComparison.Ordinal);
+        if (space > 0 && double.TryParse(name.AsSpan(0, space).Trim('.'), NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out _))
+        {
+            name = string.Concat(name.AsSpan(0, space), "\u00A0", name.AsSpan(space + 1));
+        }
+
+        return name;
     }
 
     /// <summary>Pluto's logo, or a generated one (initials on a colour) when Pluto has none.</summary>
@@ -63,7 +78,6 @@ public class PlaylistBuilder
                 "channel",
                 new XAttribute("id", Clean(TvgId(c))),
                 new XElement("display-name", Clean(c.Name)),
-                new XElement("display-name", v.Number.ToString(CultureInfo.InvariantCulture)),
                 new XElement("icon", new XAttribute("src", Clean(LogoOf(baseUrl, c))))));
         }
 

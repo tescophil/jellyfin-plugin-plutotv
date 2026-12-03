@@ -83,6 +83,7 @@ public class PlutoService
 
         try
         {
+            Activity.Add(ActivityKind.Refresh, runHealthChecks ? "Refresh started: fetching channels and checking streams" : "Refresh started: fetching channels");
             progress = new Tee(this, progress);
             progress.Report(0);
             Phase = "Fetching channels and guide";
@@ -106,6 +107,7 @@ public class PlutoService
                         var (map, note) = await _client.FetchCategoriesAsync(region, session, ct).ConfigureAwait(false);
                         var catLine = $"{region.Code}: {(map == null ? "category list not available (" + note + "), using each channel's own category" : note)}";
                         run.CategoryNote = run.CategoryNote == null ? catLine : run.CategoryNote + "\n" + catLine;
+                        Activity.Add(map == null ? ActivityKind.Warning : ActivityKind.Refresh, "Categories " + catLine);
                         if (map != null)
                         {
                             foreach (var ch in regionChannels)
@@ -124,6 +126,7 @@ public class PlutoService
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     _logger.LogWarning(ex, "Could not fetch Pluto channels for region {Region}", region.Code);
+                    Activity.Add(ActivityKind.Error, $"Could not fetch channels for region {region.Code}: {ex.Message}");
                     var failLine = $"Region '{region.Code}' failed: {ex.Message}";
                     run.Note = run.Note == null ? failLine : run.Note + "; " + failLine;
                 }
@@ -148,7 +151,7 @@ public class PlutoService
             if (runHealthChecks && cfg.HealthChecksEnabled)
             {
                 Phase = "Checking streams";
-                var included = _store.GetNumbered(cfg).Where(v => v.Included).Select(v => v.Channel).ToList();
+                var included = _store.GetViews(cfg).Where(v => v.Included).Select(v => v.Channel).ToList();
                 if (included.Count > 0)
                 {
                     await RunHealthChecksAsync(included, regions, run, progress, ct).ConfigureAwait(false);
@@ -162,6 +165,12 @@ public class PlutoService
             _logger.LogInformation(
                 "Pluto refresh done: {Channels} channels, {Checked} checked, {Failed} failing",
                 run.Channels, run.Checked, run.Failed);
+            foreach (var (problem, count) in run.TopErrors ?? new Dictionary<string, int>())
+            {
+                Activity.Add(ActivityKind.Warning, $"Most common problem: {problem} ({count} channel{(count == 1 ? string.Empty : "s")})");
+            }
+
+            Activity.Add(ActivityKind.Refresh, $"Refresh finished: {run.Channels} channels, {run.Checked} checked, {run.Failed} failing");
         }
         finally
         {
@@ -263,6 +272,19 @@ public class PlutoService
                 "{Note} Most common problems: {Errors}",
                 run.Note,
                 string.Join("; ", run.TopErrors.Select(e => $"{e.Key} x{e.Value}")));
+        }
+
+        // Every failing channel, with its reason, in the activity log.
+        var names = channels.GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.First().Name);
+        foreach (var (key, result) in all.Where(kv => !kv.Value.Ok)
+                     .OrderBy(kv => names.GetValueOrDefault(kv.Key, kv.Key), StringComparer.OrdinalIgnoreCase))
+        {
+            Activity.Add(ActivityKind.Warning, "Stream check failed: " + (result.Error ?? "unknown problem"), names.GetValueOrDefault(key, key));
+        }
+
+        if (!string.IsNullOrEmpty(run.Note))
+        {
+            Activity.Add(ActivityKind.Warning, run.Note);
         }
     }
 
