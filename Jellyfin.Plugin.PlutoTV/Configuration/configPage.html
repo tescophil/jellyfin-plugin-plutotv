@@ -9,7 +9,7 @@
      data-require="emby-input,emby-button,emby-select,emby-checkbox">
     <style>
         #PlutoConfigPage { --ptv-accent: #00a4dc; --ptv-card: rgba(128,128,128,.10); --ptv-line: rgba(128,128,128,.28); }
-        #PlutoConfigPage .content-primary { max-width: 1400px; }
+        #PlutoConfigPage .content-primary { max-width: none; }
         #PlutoConfigPage .ptv-header { display: flex; flex-wrap: wrap; align-items: center; gap: .9em 1.2em; margin: .4em 0 1.1em; }
         #PlutoConfigPage .ptv-mark { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
             background: linear-gradient(135deg, #2b2d9c, #7b2ff7 55%, #f5c518); color: #fff; flex: none; }
@@ -33,7 +33,7 @@
         #PlutoConfigPage .ptv-advtoggle:hover { opacity: 1; border-color: var(--ptv-accent); }
         #PlutoConfigPage .ptv-advtoggle .material-icons { font-size: 18px; }
         #PlutoConfigPage:not(.ptv-show-adv) .ptv-adv { display: none; }
-        #PlutoConfigPage .ptv-activity { height: calc(100vh - 360px); min-height: 360px; overflow-y: auto; background: rgba(0,0,0,.35);
+        #PlutoConfigPage .ptv-activity { height: calc(100vh - 360px); min-height: 300px; overflow-y: auto; background: rgba(0,0,0,.35);
             border: 1px solid var(--ptv-line); border-radius: 8px; padding: .5em .2em; font-family: ui-monospace, Menlo, Consolas, monospace;
             font-size: .85em; line-height: 1.5; }
         #PlutoConfigPage .ptv-act { display: flex; gap: .8em; padding: .05em .7em; border-left: 3px solid transparent; }
@@ -482,6 +482,7 @@
             // ---------- advanced tabs ----------
             function setAdvanced(on) {
                 page.classList.toggle('ptv-show-adv', on);
+                setTimeout(sizeActivity, 0);
                 el('advLabel').textContent = on ? 'Hide advanced' : 'Show advanced';
                 try { localStorage.setItem('ptvAdvanced', on ? '1' : '0'); } catch (e) { }
                 var active = page.querySelector('.ptv-tab.active');
@@ -547,7 +548,16 @@
                     renderActivityCount();
                 }, function () { });
             }
+            // Let the log fill the window: everything from its top edge down, less room for the buttons under it.
+            function sizeActivity() {
+                var box = el('activity');
+                if (!box.offsetParent) { return; }
+                var top = box.getBoundingClientRect().top;
+                box.style.height = Math.max(300, window.innerHeight - top - 90) + 'px';
+            }
+            window.addEventListener('resize', sizeActivity);
             function startActivity() {
+                setTimeout(sizeActivity, 0);
                 if (!actPoll) { pollActivity(); actPoll = setInterval(pollActivity, 2000); }
             }
             function stopActivity() { if (actPoll) { clearInterval(actPoll); actPoll = null; } }
