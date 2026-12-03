@@ -100,5 +100,5 @@ how far sound and picture had to be moved), silence fills for pieces with no sou
 warnings and errors. Click a kind above the list to hide or show it. The last 1000 entries are kept in memory (they
 start empty when Jellyfin restarts). **Copy** puts the list on the clipboard; **Clear** empties it.
 
-Below it, the last run's summary (counts, category result, region errors), the most common failure reasons, and raw
+With **Show advanced** on, below it: the last run's summary (counts, category result, region errors), the most common failure reasons, and raw
 **diagnostic samples** from a few failing channels (tokens removed). Include these when you report a problem.
