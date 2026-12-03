@@ -118,8 +118,8 @@ silence` when this happens.
 
 ## Requirements
 
-- **Jellyfin 12.x** (the plugin targets .NET 10 and `Jellyfin.Controller 12.4`). Jellyfin 10.11 needs a rebuild
-  against its own libraries - see [docs/releasing.md](docs/releasing.md).
+- **Jellyfin 12.x or 10.11.x.** Each release has two builds, one per Jellyfin version, and the plugin repository
+  gives your server the right one automatically. Versions ending in `.12` are for Jellyfin 12, `.11` for 10.11.
 - Any CPU: x86-64, ARM64 (Raspberry Pi 4/5) and so on. The plugin is a single architecture-neutral .NET file.
 - Your Jellyfin server must be able to reach `pluto.tv` and its stream servers.
 
