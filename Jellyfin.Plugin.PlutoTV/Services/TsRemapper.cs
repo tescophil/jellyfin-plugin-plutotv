@@ -38,6 +38,11 @@ public sealed class TsRemapper
     private bool _tablesDue = true;
     private bool _discontinuity;
     private int _audioPackets;
+
+    // After a join whose sound starts before its picture: sound earlier than this is dropped, so the picture never
+    // has to wait (a gap in the picture throws sound and picture apart when Jellyfin copies the video).
+    private long? _audioDropBefore;
+    private bool _droppingAudio;
     private readonly Clock _videoClock = new(3003, false);
     private readonly Clock _audioClock = new(1920, true);
 
@@ -174,6 +179,27 @@ public sealed class TsRemapper
                 _tablesDue = false;
             }
 
+            if (newPid == AudioPid && _audioDropBefore is { } dropBefore)
+            {
+                if ((packet[1] & 0x40) != 0 && TryReadPts(packet, out var rawPts))
+                {
+                    _droppingAudio = _audioClock.MapRelated(rawPts) < dropBefore;
+                    if (_droppingAudio)
+                    {
+                        _audioClock.Skip(rawPts);
+                    }
+                    else
+                    {
+                        _audioDropBefore = null;
+                    }
+                }
+
+                if (_droppingAudio)
+                {
+                    continue;
+                }
+            }
+
             if (newPid == AudioPid)
             {
                 ReadAdtsHeader(packet);
@@ -284,6 +310,7 @@ public sealed class TsRemapper
             }
         }
 
+        _audioDropBefore = null;
         long vOut = target, aOut = target;
         string offset = "-";
         if (v0 != null && a0 != null)
@@ -293,9 +320,15 @@ public sealed class TsRemapper
             // so a bigger offset there is real and must be kept, or the sound ends up behind the picture.
             if (Math.Abs(d) <= (separateAudio ? SeparateSyncLimit : SyncLimit))
             {
-                // Keep the piece's own small offset between its audio and video.
-                vOut = target + (d < 0 ? -d : 0);
-                aOut = target + (d > 0 ? d : 0);
+                // Keep the piece's own offset between its audio and video. When the sound starts first, its lead-in
+                // is dropped rather than making the picture wait.
+                vOut = target;
+                aOut = target + d;
+                if (d < 0)
+                {
+                    _audioDropBefore = target;
+                    _droppingAudio = false;
+                }
                 offset = FormattableString.Invariant($"{d / 90000.0:+0.000;-0.000}s");
             }
             else
@@ -829,6 +862,13 @@ public sealed class TsRemapper
             var ptsUnwrapped = unwrapped;
             var shift = _shift;
             return (output, dts => ptsUnwrapped + Signed(dts - raw) + shift);
+        }
+
+        /// <summary>Moves the clock past a timestamp that is dropped rather than written.</summary>
+        public void Skip(long raw)
+        {
+            _lastUnwrapped += Signed(raw - _lastRaw);
+            _lastRaw = raw;
         }
 
         /// <summary>Maps a value on this track's clock (a PCR) without moving the clock.</summary>
