@@ -267,6 +267,19 @@ public class PlutoService
                 run.Note,
                 string.Join("; ", run.TopErrors.Select(e => $"{e.Key} x{e.Value}")));
         }
+
+        // Every failing channel, with its reason, in the activity log.
+        var names = channels.GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.First().Name);
+        foreach (var (key, result) in all.Where(kv => !kv.Value.Ok)
+                     .OrderBy(kv => names.GetValueOrDefault(kv.Key, kv.Key), StringComparer.OrdinalIgnoreCase))
+        {
+            Activity.Add(ActivityKind.Warning, "Stream check failed: " + (result.Error ?? "unknown problem"), names.GetValueOrDefault(key, key));
+        }
+
+        if (!string.IsNullOrEmpty(run.Note))
+        {
+            Activity.Add(ActivityKind.Warning, run.Note);
+        }
     }
 
     /// <summary>
