@@ -10,25 +10,36 @@ may describe it as "Intel 80386 .Net assembly"; that is just how the any-CPU for
 
 What the build *does* depend on is the **Jellyfin version**:
 
-| Jellyfin | .NET | Needed changes |
-| --- | --- | --- |
-| 12.x (current) | `net10.0` | none - this is what the repository builds |
-| 10.11.x | `net9.0` | in `Jellyfin.Plugin.PlutoTV.csproj` set `TargetFramework` to `net9.0` and the `Jellyfin.Controller` package to `10.11.0`; set `targetAbi` to `10.11.0.0` in `build.yaml`, `build.sh` and the manifest |
+| Jellyfin | .NET | `Jellyfin.Controller` | targetAbi | Version ends in | Build command |
+| --- | --- | --- | --- | --- | --- |
+| 12.x | `net10.0` | 12.4.0 | `12.0.0.0` | `.12` | `./build.sh 1.1.2.12 12` (or just `./build.sh 1.1.2.12`) |
+| 10.11.x | `net9.0` | 10.11.0 | `10.11.0.0` | `.11` | `./build.sh 1.1.2.11 10.11` |
 
-The `Jellyfin.Controller` package version must match the server, otherwise Jellyfin lists the plugin as
+The same source builds for both: the second argument of `build.sh` sets `JellyfinTarget` in
+`Jellyfin.Plugin.PlutoTV.csproj`, which picks the .NET version and the `Jellyfin.Controller` package, and the
+targetAbi written to `meta.json`. The .NET 10 SDK builds both (it downloads the .NET 9 reference pack itself).
+Code that only one Jellyfin version needs can be wrapped in `#if JELLYFIN_10_11`.
+
+**Why the last number?** Both builds go into the same `manifest.json`. A 10.11 server ignores entries whose
+targetAbi is newer than itself, but a 12 server sees both and installs the highest version number. Ending 12 builds
+in `.12` and 10.11 builds in `.11` keeps the 12 build on top, and a server upgraded from 10.11 to 12 is offered the
+`.12` build of the same release as an update.
+
+The `Jellyfin.Controller` package version must not be newer than the server, otherwise Jellyfin lists the plugin as
 *NotSupported*. Pre-release 12.x builds can change plugin interfaces; if a Jellyfin update breaks the plugin,
 raise the package version and rebuild.
 
 ## Building
 
 ```bash
-./build.sh 1.1.0.0
+./build.sh 1.1.2.12 12
+./build.sh 1.1.2.11 10.11
 ```
 
-Needs the .NET 10 SDK, `zip` and `md5sum`. Outputs:
+Needs the .NET 10 SDK, `zip` and `md5sum`. Outputs, per build:
 
-- `dist/Pluto_TV_1.1.0.0/` - the plugin folder for a manual install
-- `dist/pluto-tv_1.1.0.0.zip` - the release zip (files at the top level), and its MD5 printed at the end
+- `dist/Pluto_TV_1.1.2.12/` - the plugin folder for a manual install
+- `dist/pluto-tv_1.1.2.12.zip` - the release zip (files at the top level), and its MD5 printed at the end
 
 The version must be four numbers (`major.minor.patch.build`).
 
@@ -38,30 +49,34 @@ Releases are what Jellyfin's plugin repository points at, so every version is a 
 
 ### Automatic (recommended)
 
-Push a tag. A GitHub Action builds on Linux, attaches the zip to a GitHub release, and updates `manifest.json`
-on `main` with the new version, download link and checksum:
+Push a tag. A GitHub Action builds on Linux for both Jellyfin 12 and 10.11, attaches both zips to a GitHub
+release, and adds both to `manifest.json` on `main` with their download links, checksums and targetAbi:
 
 ```bash
 git tag v1.1.0
 git push origin v1.1.0
 ```
 
-Tag `v1.1.0` produces plugin version `1.1.0.0`. Write the release notes first in `release-notes/v1.1.0.md` (named
+Tag `v1.1.2` produces plugin versions `1.1.2.12` (Jellyfin 12) and `1.1.2.11` (Jellyfin 10.11); tags must have
+three numbers. Write the release notes first in `release-notes/v1.1.2.md` (named
 after the tag) and commit them: the Action uses that file for both the GitHub release notes and the manifest
 changelog that Jellyfin shows. Without the file, the release notes are generated from your commits and the manifest
-changelog is just "Release v1.1.0".
+changelog is just "Release v1.1.2".
 
 The Action does nothing if a release for the tag already exists, so you can also publish by hand (below) without it
 interfering.
 
 ### Manual
 
-1. `./build.sh 1.1.0.0` (on any machine).
-2. Create a GitHub release for tag `v1.1.0` and upload `dist/pluto-tv_1.1.0.0.zip`.
-3. Add an entry at the top of `versions` in `manifest.json`:
+1. `./build.sh 1.1.2.11 10.11` and `./build.sh 1.1.2.12 12` (on any machine).
+2. Create a GitHub release for tag `v1.1.2` and upload both zips from `dist/`.
+3. Add both entries to `versions` in `manifest.json`, 10.11 first so the 12 build ends up on top:
 
    ```bash
-   python3 scripts/update_manifest.py 1.1.0.0 dist/pluto-tv_1.1.0.0.zip "What changed" --repo tescophil/jellyfin-plugin-plutotv
+   python3 scripts/update_manifest.py 1.1.2.11 dist/pluto-tv_1.1.2.11.zip "Build for Jellyfin 10.11.x. What changed" \
+       --repo tescophil/jellyfin-plugin-plutotv --tag v1.1.2 --abi 10.11.0.0
+   python3 scripts/update_manifest.py 1.1.2.12 dist/pluto-tv_1.1.2.12.zip "What changed" \
+       --repo tescophil/jellyfin-plugin-plutotv --tag v1.1.2 --abi 12.0.0.0
    ```
 4. Commit and push `manifest.json` to `main`.
 

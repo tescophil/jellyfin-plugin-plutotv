@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v1.1.0 to build the plugin, publish a GitHub release and update manifest.json.
+# Push a tag like v1.1.0 to build the plugin for Jellyfin 12 and 10.11, publish a GitHub release and update manifest.json.
 on:
   push:
     tags: ['v*']
@@ -30,22 +30,26 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Work out the version
+      - name: Work out the versions
         if: steps.exists.outputs.skip != 'true'
         id: v
         run: |
           tag="${GITHUB_REF_NAME#v}"
-          # v1.2.3 -> 1.2.3.0 ; v1.2.3.4 stays as it is
-          case "$(echo "$tag" | tr -cd '.' | wc -c)" in
-            2) version="$tag.0" ;;
-            3) version="$tag" ;;
-            *) echo "Tag must look like v1.2.3 or v1.2.3.4"; exit 1 ;;
-          esac
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # Each release is built twice. The last number says which Jellyfin it is for:
+          #   v1.2.3 -> 1.2.3.12 (Jellyfin 12.x) and 1.2.3.11 (Jellyfin 10.11.x)
+          # A 12.x server sees both entries in the manifest and installs the higher number, so the 12 build must
+          # always be the bigger one; a 10.11 server only sees the 10.11 build (targetAbi hides the other).
+          if [ "$(echo "$tag" | tr -cd '.' | wc -c)" != 2 ]; then echo "Tag must look like v1.2.3"; exit 1; fi
+          echo "v12=$tag.12" >> "$GITHUB_OUTPUT"
+          echo "v1011=$tag.11" >> "$GITHUB_OUTPUT"
 
-      - name: Build
+      - name: Build for Jellyfin 10.11
         if: steps.exists.outputs.skip != 'true'
-        run: ./build.sh "${{ steps.v.outputs.version }}"
+        run: ./build.sh "${{ steps.v.outputs.v1011 }}" 10.11
+
+      - name: Build for Jellyfin 12
+        if: steps.exists.outputs.skip != 'true'
+        run: ./build.sh "${{ steps.v.outputs.v12 }}" 12
 
       - name: Create the GitHub release
         if: steps.exists.outputs.skip != 'true'
@@ -54,8 +58,9 @@ jobs:
         run: |
           notes="release-notes/$GITHUB_REF_NAME.md"
           if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
-          gh release create "$GITHUB_REF_NAME" "dist/pluto-tv_${{ steps.v.outputs.version }}.zip" \
-            --title "Pluto TV ${{ steps.v.outputs.version }}" "$@"
+          gh release create "$GITHUB_REF_NAME" \
+            "dist/pluto-tv_${{ steps.v.outputs.v12 }}.zip" "dist/pluto-tv_${{ steps.v.outputs.v1011 }}.zip" \
+            --title "Pluto TV ${GITHUB_REF_NAME#v}" "$@"
 
       - name: Update manifest.json on main
         if: steps.exists.outputs.skip != 'true'
@@ -66,11 +71,15 @@ jobs:
           git checkout -B main origin/main
           notes="release-notes/$GITHUB_REF_NAME.md"
           if [ -f "$notes" ]; then changelog="$(cat "$notes")"; else changelog="Release $GITHUB_REF_NAME"; fi
-          python3 scripts/update_manifest.py "${{ steps.v.outputs.version }}" \
-            "dist/pluto-tv_${{ steps.v.outputs.version }}.zip" "$changelog" \
-            --repo "$GITHUB_REPOSITORY" --tag "$GITHUB_REF_NAME"
+          # 10.11 first, then 12, so the 12 build ends up at the top of the list.
+          python3 scripts/update_manifest.py "${{ steps.v.outputs.v1011 }}" \
+            "dist/pluto-tv_${{ steps.v.outputs.v1011 }}.zip" "$(printf 'Build for Jellyfin 10.11.x.\n\n%s' "$changelog")" \
+            --repo "$GITHUB_REPOSITORY" --tag "$GITHUB_REF_NAME" --abi 10.11.0.0
+          python3 scripts/update_manifest.py "${{ steps.v.outputs.v12 }}" \
+            "dist/pluto-tv_${{ steps.v.outputs.v12 }}.zip" "$changelog" \
+            --repo "$GITHUB_REPOSITORY" --tag "$GITHUB_REF_NAME" --abi 12.0.0.0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add manifest.json
-          git commit -m "Add version ${{ steps.v.outputs.version }} to the plugin manifest"
+          git commit -m "Add ${GITHUB_REF_NAME#v} (Jellyfin 12 and 10.11 builds) to the plugin manifest"
           git push origin main

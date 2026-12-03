@@ -1,7 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- Build for a Jellyfin line: -p:JellyfinTarget=12 (default) or -p:JellyfinTarget=10.11 -->
+    <JellyfinTarget Condition="'$(JellyfinTarget)' == ''">12</JellyfinTarget>
+    <TargetFramework Condition="'$(JellyfinTarget)' == '12'">net10.0</TargetFramework>
+    <JellyfinPackageVersion Condition="'$(JellyfinTarget)' == '12'">12.4.0</JellyfinPackageVersion>
+    <TargetFramework Condition="'$(JellyfinTarget)' == '10.11'">net9.0</TargetFramework>
+    <JellyfinPackageVersion Condition="'$(JellyfinTarget)' == '10.11'">10.11.0</JellyfinPackageVersion>
+    <DefineConstants Condition="'$(JellyfinTarget)' == '10.11'">$(DefineConstants);JELLYFIN_10_11</DefineConstants>
     <RootNamespace>Jellyfin.Plugin.PlutoTV</RootNamespace>
     <AssemblyName>Jellyfin.Plugin.PlutoTV</AssemblyName>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
@@ -14,7 +20,7 @@
 
   <ItemGroup>
     <!-- Must match the Jellyfin server you run. 12.x servers use net10.0. -->
-    <PackageReference Include="Jellyfin.Controller" Version="12.4.0">
+    <PackageReference Include="Jellyfin.Controller" Version="$(JellyfinPackageVersion)">
       <PrivateAssets>all</PrivateAssets>
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>

@@ -2,8 +2,10 @@
 
 Pick one method. All of them need a Jellyfin restart afterwards.
 
-> **Which Jellyfin version?** This plugin is built for **Jellyfin 12.x**. Plugins are tied to the server's major
-> version: a build for 12 will not load on 10.11, and the reverse. See [releasing](releasing.md) for rebuilding.
+> **Which Jellyfin version?** Each release is built for both **Jellyfin 12.x** and **Jellyfin 10.11.x**. Plugins
+> are tied to the server's version, so a 12 build will not load on 10.11 and the reverse. The plugin repository
+> (method 1) picks the right build for you. For a manual install, take the zip ending in `.12.zip` for Jellyfin 12
+> or `.11.zip` for Jellyfin 10.11.
 
 ## Method 1: plugin repository (recommended)
 
@@ -21,7 +23,8 @@ download something; it does not affect an installed plugin.
 
 ## Method 2: manual install from a release
 
-1. Download `pluto-tv_<version>.zip` from the [Releases](../../releases) page.
+1. Download the zip for your Jellyfin from the [Releases](../../releases) page: `pluto-tv_<version>.12.zip` for
+   Jellyfin 12.x, `pluto-tv_<version>.11.zip` for Jellyfin 10.11.x. (Releases before 1.1.2 have one zip, for 12.x.)
 2. Unzip it into a new folder inside Jellyfin's plugins directory, named after the plugin and version:
 
    | Install type | Plugins directory |
