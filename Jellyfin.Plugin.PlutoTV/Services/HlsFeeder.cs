@@ -19,6 +19,8 @@ public sealed partial class HlsFeeder
     private readonly Dictionary<string, byte[]> _keys = new();
     private bool _inAd;
     private bool _filling;
+    private string? _audioUrl;
+    private Playlist? _audioList;
 
     /// <param name="captureDir">When set, every decrypted segment, playlist and a per-segment log are saved here
     /// for troubleshooting.</param>
@@ -108,6 +110,20 @@ public sealed partial class HlsFeeder
                 continue;
             }
 
+            if (_audioUrl != null)
+            {
+                try
+                {
+                    _audioList = Parse(await GetTextAsync(_audioUrl, ct).ConfigureAwait(false), new Uri(_audioUrl));
+                    Capture("playlists.txt", System.Text.Encoding.UTF8.GetBytes(
+                        $"==== {DateTime.UtcNow:O} {Short(new Uri(_audioList.Url))}\n{_audioList.Text}\n"));
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException && !ct.IsCancellationRequested)
+                {
+                    _logger.LogDebug("Pluto stream {Channel}: sound playlist unreadable ({Error})", _label, ex.Message);
+                }
+            }
+
             // Start three segments from the live edge, like players do.
             next ??= list.Ended ? list.Segments[0].Sequence : list.Segments[Math.Max(0, list.Segments.Count - 3)].Sequence;
 
@@ -132,14 +148,27 @@ public sealed partial class HlsFeeder
                     continue;
                 }
 
+                // The matching piece of the separate sound track, if the channel has one: same media sequence.
+                byte[]? audioData = null;
+                var audioSeg = _audioList?.Segments.FirstOrDefault(a => a.Sequence == seg.Sequence);
+                if (audioSeg != null)
+                {
+                    audioData = await DownloadSegmentAsync(audioSeg, ct).ConfigureAwait(false);
+                }
+
                 var silenceBefore = remapper.SilenceFilled;
                 remapper.BeginSegment(seg.Discontinuity || skipped);
                 skipped = false;
                 using (var buffer = new MemoryStream(data.Length))
                 {
-                    remapper.Process(data, buffer);
+                    remapper.Process(data, audioData, buffer);
                     buffer.Position = 0;
                     Capture($"{seg.Sequence:D10}{(isAd ? "-ad" : string.Empty)}.ts", data);
+                    if (audioData != null)
+                    {
+                        Capture($"{seg.Sequence:D10}-audio.ts", audioData);
+                    }
+
                     Capture("feed.ts", buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
                     Capture("segments.log", System.Text.Encoding.UTF8.GetBytes(
                         $"{DateTime.UtcNow:O} seq {seg.Sequence} {(isAd ? "AD " : "PRG")} {data.Length} bytes in, {buffer.Length} out, "
@@ -199,14 +228,60 @@ public sealed partial class HlsFeeder
         var text = await GetTextAsync(url, ct).ConfigureAwait(false);
         if (text.Contains("#EXT-X-STREAM-INF", StringComparison.Ordinal))
         {
-            // A master playlist: follow its highest-bandwidth variant from now on.
-            var variant = PlutoClient.PickBestVariant(text, new Uri(url))
-                          ?? throw new IOException("master playlist has no usable variant");
-            url = variant;
+            // A master playlist: follow its highest-bandwidth variant from now on, and its separate sound track
+            // if the channel has one.
+            var (variant, audio) = PickVariantAndAudio(text, new Uri(url));
+            url = variant ?? throw new IOException("master playlist has no usable variant");
+            _audioUrl = audio;
+            if (audio != null)
+            {
+                _logger.LogInformation("Pluto stream {Channel}: sound is a separate track; following both", _label);
+            }
+
             text = await GetTextAsync(url, ct).ConfigureAwait(false);
         }
 
         return Parse(text, new Uri(url));
+    }
+
+    /// <summary>The highest-bandwidth variant, and the default audio rendition's playlist when sound is separate.</summary>
+    public static (string? Video, string? Audio) PickVariantAndAudio(string master, Uri baseUri)
+    {
+        var lines = master.Split('\n').Select(l => l.Trim()).ToList();
+        string? video = null, group = null;
+        var best = -1L;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (!lines[i].StartsWith("#EXT-X-STREAM-INF", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var m = Regex.Match(lines[i], @"(?<![A-Z-])BANDWIDTH=(\d+)");
+            var bw = m.Success && long.TryParse(m.Groups[1].Value, out var parsed) ? parsed : 0;
+            var uri = lines.Skip(i + 1).FirstOrDefault(l => l.Length > 0 && l[0] != '#');
+            if (uri != null && bw > best)
+            {
+                best = bw;
+                video = new Uri(baseUri, uri).ToString();
+                var g = Regex.Match(lines[i], "AUDIO=\"([^\"]+)\"");
+                group = g.Success ? g.Groups[1].Value : null;
+            }
+        }
+
+        var renditions = lines
+            .Where(l => l.StartsWith("#EXT-X-MEDIA:", StringComparison.Ordinal) && l.Contains("TYPE=AUDIO", StringComparison.Ordinal))
+            .Select(l => (Line: l, Uri: UriRx().Match(l)))
+            .Where(r => r.Uri.Success)
+            .Where(r => group == null || r.Line.Contains($"GROUP-ID=\"{group}\"", StringComparison.Ordinal))
+            .ToList();
+        var pick = renditions.FirstOrDefault(r => r.Line.Contains("DEFAULT=YES", StringComparison.Ordinal));
+        if (pick.Line == null && renditions.Count > 0)
+        {
+            pick = renditions[0];
+        }
+
+        return (video, pick.Line == null ? null : new Uri(baseUri, pick.Uri.Groups[1].Value).ToString());
     }
 
     /// <summary>Parses a media playlist. Public so it can be tested on its own.</summary>

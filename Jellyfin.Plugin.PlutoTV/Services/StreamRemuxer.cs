@@ -84,31 +84,17 @@ public class StreamRemuxer
     /// <summary>The ffmpeg arguments, kept separate so they can be read and tested on their own.</summary>
     /// <param name="offsetSeconds">Added to every output timestamp, so a restarted ffmpeg carries on where the last one stopped.</param>
     /// <param name="video">How to handle the picture; copied when null.</param>
-    /// <param name="directUrl">When set, ffmpeg reads this HLS address itself instead of the plugin's feed.</param>
-    /// <param name="userAgent">User agent for <paramref name="directUrl"/>.</param>
-    public static IReadOnlyList<string> BuildArguments(
-        double offsetSeconds = 0, VideoPlan? video = null, string? directUrl = null, string? userAgent = null)
+    public static IReadOnlyList<string> BuildArguments(double offsetSeconds = 0, VideoPlan? video = null)
     {
         video ??= VideoPlan.CopyPlan;
         var args = new List<string> { "-hide_banner", "-nostats", "-loglevel", "warning" };
         args.AddRange(video.BeforeInput);
         args.AddRange(new[]
         {
-            "-fflags", "+genpts+discardcorrupt"
-        });
-        if (directUrl == null)
-        {
             // Input: the decrypted, remapped segments HlsFeeder writes to stdin.
-            args.AddRange(new[] { "-f", "mpegts", "-i", "pipe:0" });
-        }
-        else
-        {
-            // Input: Pluto's playlist, read by ffmpeg itself (channels whose sound is a separate rendition).
-            args.AddRange(new[] { "-user_agent", userAgent ?? PlutoClient.UserAgent, "-i", directUrl });
-        }
-
-        args.AddRange(new[]
-        {
+            "-f", "mpegts",
+            "-fflags", "+genpts+discardcorrupt",
+            "-i", "pipe:0",
             "-map", "0:v:0", "-map", "0:a:0?"
         });
         args.AddRange(video.Output);
@@ -208,32 +194,6 @@ public class StreamRemuxer
         _logger.LogInformation("Pluto stream stopped for {Channel}", label);
     }
 
-    /// <summary>True when <paramref name="url"/> is a master playlist whose sound is a separate rendition.</summary>
-    private async Task<bool> NeedsDirectReadAsync(string url, CancellationToken ct)
-    {
-        try
-        {
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(15));
-            using var req = new HttpRequestMessage(HttpMethod.Get, url);
-            req.Headers.TryAddWithoutValidation("User-Agent", PlutoClient.UserAgent);
-            using var resp = await _httpFactory.CreateClient(MediaBrowser.Common.Net.NamedClient.Default)
-                .SendAsync(req, cts.Token).ConfigureAwait(false);
-            if (!resp.IsSuccessStatusCode)
-            {
-                return false;
-            }
-
-            var text = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
-            return text.Contains("#EXT-X-STREAM-INF", StringComparison.Ordinal)
-                   && PlutoClient.PickBestVariant(text, resp.RequestMessage?.RequestUri ?? new Uri(url)) == null;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UriFormatException && !ct.IsCancellationRequested)
-        {
-            return false;
-        }
-    }
-
     /// <summary>Runs one ffmpeg. Returns the seconds of media it sent, its exit code and any error lines.</summary>
     private async Task<(double Sent, int ExitCode, string Errors)> RunOnceAsync(
         string url, string userAgent, double offset, VideoPlan video, Stream output, string label, CancellationToken ct)
@@ -247,17 +207,7 @@ public class StreamRemuxer
             UseShellExecute = false,
             CreateNoWindow = true
         };
-        // Some channels keep their sound in a separate audio rendition, which the plugin's own playlist follower
-        // does not handle yet. For those, ffmpeg reads Pluto's playlist directly: playback works, though ad breaks
-        // are not smoothed as well.
-        var direct = await NeedsDirectReadAsync(url, ct).ConfigureAwait(false);
-        if (direct)
-        {
-            _logger.LogInformation(
-                "Pluto stream {Channel}: sound is a separate track on this channel; ffmpeg reads Pluto's playlist directly", label);
-        }
-
-        foreach (var arg in BuildArguments(offset, video, direct ? url : null, userAgent))
+        foreach (var arg in BuildArguments(offset, video))
         {
             psi.ArgumentList.Add(arg);
         }
@@ -277,10 +227,7 @@ public class StreamRemuxer
             var stdin = proc.StandardInput.BaseStream;
             try
             {
-                if (!direct)
-                {
-                    await feeder.RunAsync(url, stdin, feedCts.Token).ConfigureAwait(false);
-                }
+                await feeder.RunAsync(url, stdin, feedCts.Token).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
             {

@@ -85,22 +85,36 @@ public sealed class TsRemapper
     }
 
     /// <summary>Remaps one whole (decrypted) segment and writes the result to <paramref name="output"/>.</summary>
-    public void Process(ReadOnlySpan<byte> input, Stream output)
+    public void Process(ReadOnlySpan<byte> input, Stream output) => Process(input, ReadOnlySpan<byte>.Empty, output);
+
+    /// <summary>
+    /// Remaps one segment whose sound comes as a separate segment (channels with a separate audio rendition):
+    /// <paramref name="video"/> and <paramref name="audio"/> cover the same stretch of time and are merged.
+    /// </summary>
+    public void Process(ReadOnlySpan<byte> video, ReadOnlySpan<byte> audio, Stream output)
     {
-        ProcessPackets(input, output);
+        video = FromSync(video);
+        audio = FromSync(audio);
+        AnchorIfJoin(video, audio);
+        ProcessPackets(video, output);
+        if (!audio.IsEmpty)
+        {
+            // The audio segment has its own tables, read afresh.
+            _srcPmtPid = -1;
+            ProcessPackets(audio, output);
+        }
+
         FillAudio(output);
+    }
+
+    private static ReadOnlySpan<byte> FromSync(ReadOnlySpan<byte> input)
+    {
+        var start = input.IndexOf((byte)0x47);
+        return start < 0 ? ReadOnlySpan<byte>.Empty : input[start..];
     }
 
     private void ProcessPackets(ReadOnlySpan<byte> input, Stream output)
     {
-        var start = input.IndexOf((byte)0x47);
-        if (start < 0)
-        {
-            return;
-        }
-
-        input = input[start..];
-        AnchorIfJoin(input);
         var packet = new byte[PacketSize];
         while (input.Length >= PacketSize)
         {
@@ -178,16 +192,26 @@ public sealed class TsRemapper
     /// tracks separately would let a piece whose audio is shorter (or missing) than its video push the two tracks
     /// apart for good, which is what put video seconds behind audio after ad breaks.
     /// </summary>
-    private void AnchorIfJoin(ReadOnlySpan<byte> input)
+    private void AnchorIfJoin(ReadOnlySpan<byte> input, ReadOnlySpan<byte> extra)
     {
         long? v0 = null, a0 = null, vFirst = null;
         var videoPes = 0;
         var packet = new byte[PacketSize];
-        for (var at = 0; at + PacketSize <= input.Length && (videoPes < 8 || a0 == null); at += PacketSize)
+        for (var at = 0; ; at += PacketSize)
         {
-            if (input[at] != 0x47)
+            if (at + PacketSize > input.Length || input[at] != 0x47 || (videoPes >= 8 && a0 != null))
             {
-                break;
+                if (extra.IsEmpty)
+                {
+                    break;
+                }
+
+                // Carry on into the separate audio segment, which has its own tables.
+                input = extra;
+                extra = ReadOnlySpan<byte>.Empty;
+                _srcPmtPid = -1;
+                at = -PacketSize;
+                continue;
             }
 
             input.Slice(at, PacketSize).CopyTo(packet);
@@ -213,6 +237,10 @@ public sealed class TsRemapper
             }
         }
 
+        // Leave the tables to be read again by the main pass.
+        _srcPmtPid = -1;
+        _srcVideoPid = -1;
+        _srcAudioPid = -1;
         if (v0 == null && a0 == null)
         {
             return;
