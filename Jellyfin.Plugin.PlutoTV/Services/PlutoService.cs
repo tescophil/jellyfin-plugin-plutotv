@@ -148,7 +148,7 @@ public class PlutoService
             if (runHealthChecks && cfg.HealthChecksEnabled)
             {
                 Phase = "Checking streams";
-                var included = _store.GetNumbered(cfg).Where(v => v.Included).Select(v => v.Channel).ToList();
+                var included = _store.GetViews(cfg).Where(v => v.Included).Select(v => v.Channel).ToList();
                 if (included.Count > 0)
                 {
                     await RunHealthChecksAsync(included, regions, run, progress, ct).ConfigureAwait(false);

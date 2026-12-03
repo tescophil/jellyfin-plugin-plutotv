@@ -31,7 +31,6 @@ The day-to-day view. It is a table of every channel Pluto lists.
 | Use Pluto's own category lists | Replaces the per-channel category with Pluto's category lists. Recommended. |
 | Manual group overrides | One `regex => Group name` per line. The regex is matched against the channel name; the first match wins. Example: `(?i)^(Mayday\|Wildest) => Documentaries`. |
 | Exclude groups / Exclude channels | Regexes. Matching channels are not ticked by default (you can still tick them by hand). |
-| Start channel numbers at | `0` keeps Pluto's numbers; otherwise ticked channels are numbered from this value in order. |
 
 ## Stream checks tab
 

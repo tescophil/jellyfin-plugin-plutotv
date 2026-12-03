@@ -69,9 +69,6 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Troubleshooting: save the decrypted stream pieces of each tuned channel to Jellyfin's cache folder.</summary>
     public bool CaptureStreams { get; set; }
 
-    /// <summary>0 keeps Pluto's own channel numbers; otherwise numbering starts here.</summary>
-    public int ChannelNumberStart { get; set; }
-
     /// <summary>"genre" or "region".</summary>
     public string GroupBy { get; set; } = "genre";
 

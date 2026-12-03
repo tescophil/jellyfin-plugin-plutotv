@@ -6,9 +6,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.PlutoTV.Services;
 
-/// <summary>A channel as it will be published: final number and group applied.</summary>
+/// <summary>A channel as it will be published: final group applied.</summary>
 /// <summary>Included = will be checked and exported; Overridden = set by hand in the table rather than by the filters.</summary>
-public record ChannelView(PlutoChannel Channel, int Number, string Group, bool Included, bool Overridden);
+public record ChannelView(PlutoChannel Channel, string Group, bool Included, bool Overridden);
 
 /// <summary>Holds the last fetched channels + health results and persists them next to the plugin config.</summary>
 public class ChannelStore
@@ -255,8 +255,8 @@ public class ChannelStore
         }
     }
 
-    /// <summary>All channels with final numbers/groups and whether each is included, regardless of health.</summary>
-    public List<ChannelView> GetNumbered(PluginConfiguration cfg) => BuildViews(cfg, GetChannels(), GetSelections());
+    /// <summary>All channels, A to Z, with final groups and whether each is included, regardless of health.</summary>
+    public List<ChannelView> GetViews(PluginConfiguration cfg) => BuildViews(cfg, GetChannels(), GetSelections());
 
     private static List<ChannelView> BuildViews(PluginConfiguration cfg, List<PlutoChannel> channels, IReadOnlyDictionary<string, bool> selections)
     {
@@ -267,13 +267,12 @@ public class ChannelStore
             return i < 0 ? int.MaxValue : i;
         }
 
+        // Channels are published without numbers, so Jellyfin lists them by name: keep the same A to Z order here.
         var ordered = channels
-            .OrderBy(c => RegionIndex(c.Region))
-            .ThenBy(c => c.Number)
-            .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c.Name, StringComparer.InvariantCultureIgnoreCase)
+            .ThenBy(c => RegionIndex(c.Region))
             .ToList();
 
-        var start = cfg.ChannelNumberStart;
         var byRegion = string.Equals(cfg.GroupBy, "region", StringComparison.OrdinalIgnoreCase);
         var rules = ParseRules(cfg.CategoryRules);
         var myRegions = ParseRegions(cfg.Regions).Select(r => r.Code).ToHashSet();
@@ -300,7 +299,6 @@ public class ChannelStore
         }
 
         var result = new List<ChannelView>(ordered.Count);
-        var counter = 0;
         foreach (var c in ordered)
         {
             var group = byRegion ? c.Region.ToUpperInvariant() : GroupOf(c);
@@ -309,18 +307,7 @@ public class ChannelStore
                             && !(nameRx != null && nameRx.IsMatch(c.Name));
             var overridden = selections.TryGetValue(c.Key, out var forced);
             var included = overridden ? forced : byFilters;
-            var number = c.Number;
-            if (included)
-            {
-                if (start > 0)
-                {
-                    number = start + counter;
-                }
-
-                counter++;
-            }
-
-            result.Add(new ChannelView(c, number, group, included, overridden));
+            result.Add(new ChannelView(c, group, included, overridden));
         }
 
         return result;
@@ -330,7 +317,7 @@ public class ChannelStore
     public List<ChannelView> GetVisible(PluginConfiguration cfg, string? region)
     {
         var health = GetHealth();
-        return GetNumbered(cfg).Where(v =>
+        return GetViews(cfg).Where(v =>
             v.Included
             && (string.IsNullOrEmpty(region) || string.Equals(v.Channel.Region, region, StringComparison.OrdinalIgnoreCase))
             && !IsHidden(cfg, health, v.Channel.Key)).ToList();

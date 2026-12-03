@@ -360,7 +360,7 @@ public class PlutoController : ControllerBase
         var cfg = Cfg;
         var health = _store.GetHealth();
         var (lastRefresh, lastRun) = _store.GetRunInfo();
-        var channels = _store.GetNumbered(cfg).Select(v =>
+        var channels = _store.GetViews(cfg).Select(v =>
         {
             health.TryGetValue(v.Channel.Key, out var h);
             string state;
@@ -386,7 +386,6 @@ public class PlutoController : ControllerBase
                 v.Channel.Key,
                 v.Channel.Name,
                 v.Channel.Region,
-                v.Number,
                 v.Group,
                 Logo = v.Channel.HasLogo ? v.Channel.Logo : null,
                 v.Channel.Summary,

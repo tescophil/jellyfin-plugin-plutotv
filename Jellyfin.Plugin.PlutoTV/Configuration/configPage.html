@@ -87,7 +87,6 @@
                             <tr class="ptv-head">
                                 <th data-sort="Included" title="Include in the checked and exported lineup">&#10003;<span class="arrow"></span></th>
                                 <th style="cursor:default"></th>
-                                <th data-sort="Number">#<span class="arrow"></span></th>
                                 <th data-sort="Name">Channel<span class="arrow"></span></th>
                                 <th data-sort="Region">Region<span class="arrow"></span></th>
                                 <th data-sort="Group">Group<span class="arrow"></span></th>
@@ -97,7 +96,6 @@
                             <tr class="ptv-filter">
                                 <th></th>
                                 <th></th>
-                                <th><input id="fNumber" type="text" placeholder="#" style="min-width:3.5em" /></th>
                                 <th><input id="fName" type="text" placeholder="Filter name" /></th>
                                 <th><select id="fRegion"></select></th>
                                 <th><select id="fGroup"></select></th>
@@ -179,10 +177,6 @@
                         <div class="inputContainer">
                             <label class="inputLabel inputLabelUnfocused" for="ExcludeChannels">Exclude channels (regex)</label>
                             <input id="ExcludeChannels" is="emby-input" type="text" />
-                        </div>
-                        <div class="inputContainer">
-                            <label class="inputLabel inputLabelUnfocused" for="ChannelNumberStart">Start channel numbers at (0 = keep Pluto's numbers)</label>
-                            <input id="ChannelNumberStart" is="emby-input" type="number" min="0" />
                         </div>
                     </fieldset>
                     <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
@@ -353,7 +347,7 @@
             var lastShowRunning = false;
 
             var channels = [];
-            var view = { sort: 'Number', dir: 1, page: 0, size: 25 };
+            var view = { sort: 'Name', dir: 1, page: 0, size: 25 };
             var poll = null;
             var pollGraceUntil = 0;
             var lastRefreshStamp = null;
@@ -403,11 +397,10 @@
             }
 
             function filtered() {
-                var n = el('fNumber').value.trim(), name = el('fName').value.trim().toLowerCase(),
+                var name = el('fName').value.trim().toLowerCase(),
                     region = el('fRegion').value, group = el('fGroup').value, state = el('fState').value,
                     err = el('fError').value.trim().toLowerCase();
                 var rows = channels.filter(function (c) {
-                    if (n && String(c.Number).indexOf(n) !== 0) { return false; }
                     if (name && c.Name.toLowerCase().indexOf(name) < 0) { return false; }
                     if (region && c.Region !== region) { return false; }
                     if (group && c.Group !== group) { return false; }
@@ -420,7 +413,7 @@
                     var x = key === 'State' ? STATE_ORDER.indexOf(a.State) : key === 'Included' ? (a.Included ? 0 : 1) : (a[key] == null ? '' : a[key]);
                     var y = key === 'State' ? STATE_ORDER.indexOf(b.State) : key === 'Included' ? (b.Included ? 0 : 1) : (b[key] == null ? '' : b[key]);
                     var r = (typeof x === 'number' && typeof y === 'number') ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' });
-                    return (r || (a.Number - b.Number) || a.Name.localeCompare(b.Name)) * view.dir;
+                    return (r || a.Name.localeCompare(b.Name, undefined, { sensitivity: 'base' }) || a.Region.localeCompare(b.Region)) * view.dir;
                 });
                 return rows;
             }
@@ -453,7 +446,6 @@
                     logoTd.appendChild(box); tr.appendChild(logoTd);
 
                     function cell(text) { var td = document.createElement('td'); td.textContent = text; tr.appendChild(td); return td; }
-                    cell(c.Number);
                     var nameTd = cell(c.Name);
                     if (c.Summary) { nameTd.title = c.Summary; }
                     cell(c.Region.toUpperCase());
@@ -468,7 +460,7 @@
                 });
                 if (!rows.length) {
                     var tr = document.createElement('tr'), td = document.createElement('td');
-                    td.colSpan = 8; td.textContent = channels.length ? 'No channels match the filters.' : 'No channels yet - click "Refresh channels and check streams now".';
+                    td.colSpan = 7; td.textContent = channels.length ? 'No channels match the filters.' : 'No channels yet - click "Refresh channels and check streams now".';
                     tr.appendChild(td); body.appendChild(tr);
                 }
                 el('pageInfo').textContent = rows.length ? ((from + 1) + '-' + Math.min(from + view.size, rows.length) + ' of ' + rows.length +
@@ -487,7 +479,7 @@
                     view.page = 0; renderTable();
                 });
             });
-            ['fNumber', 'fName', 'fError'].forEach(function (id) {
+            ['fName', 'fError'].forEach(function (id) {
                 el(id).addEventListener('input', function () { view.page = 0; renderTable(); });
             });
             ['fRegion', 'fGroup', 'fState'].forEach(function (id) {
@@ -596,7 +588,7 @@
             // ---------- settings ----------
             var sourceFields = ['KnownRegions', 'BootUrl', 'BootParameters', 'ChannelsUrl', 'GuideChannelsUrl', 'CategoriesUrl', 'StreamTemplate', 'UserAgent'];
             var textFields = ['Regions', 'ServerBaseUrl', 'GroupBy', 'VideoMode', 'ExcludeGroups', 'ExcludeChannels', 'CategoryRules'].concat(sourceFields);
-            var numFields = { ChannelNumberStart: 0, GuideHours: 24, FailureThreshold: 2, CheckConcurrency: 4 };
+            var numFields = { GuideHours: 24, FailureThreshold: 2, CheckConcurrency: 4 };
             var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions', 'RemuxStreams', 'RefreshJellyfinGuide', 'CaptureStreams'];
 
             function loadConfig() {
