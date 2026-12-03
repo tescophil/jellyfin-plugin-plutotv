@@ -37,6 +37,7 @@ public sealed class TsRemapper
     private byte _ccPmt = 0x0F;
     private bool _tablesDue = true;
     private bool _discontinuity;
+    private int _audioPackets;
     private readonly Clock _videoClock = new(3003, false);
     private readonly Clock _audioClock = new(1920, true);
 
@@ -96,15 +97,21 @@ public sealed class TsRemapper
         video = FromSync(video);
         audio = FromSync(audio);
         AnchorIfJoin(video, audio);
+        _audioPackets = 0;
         ProcessPackets(video, output);
-        if (!audio.IsEmpty)
+
+        // Ads on these channels often carry their own sound inside the video segment as well; use only one copy.
+        var separate = !audio.IsEmpty && _audioPackets == 0;
+        if (separate)
         {
             // The audio segment has its own tables, read afresh.
             _srcPmtPid = -1;
             ProcessPackets(audio, output);
         }
 
-        FillAudio(output);
+        // A separate sound segment doesn't end exactly where its picture segment does, so only a long shortfall
+        // there means sound is really missing.
+        FillAudio(output, separate && _audioPackets > 0 ? SeparateSyncLimit : FillThreshold);
     }
 
     private static ReadOnlySpan<byte> FromSync(ReadOnlySpan<byte> input)
@@ -154,6 +161,7 @@ public sealed class TsRemapper
             else if (pid == _srcAudioPid)
             {
                 newPid = AudioPid;
+                _audioPackets++;
             }
             else
             {
@@ -196,12 +204,13 @@ public sealed class TsRemapper
     {
         long? v0 = null, a0 = null, vFirst = null;
         var videoPes = 0;
+        var separateAudio = false;
         var packet = new byte[PacketSize];
         for (var at = 0; ; at += PacketSize)
         {
             if (at + PacketSize > input.Length || input[at] != 0x47 || (videoPes >= 8 && a0 != null))
             {
-                if (extra.IsEmpty)
+                if (extra.IsEmpty || a0 != null)
                 {
                     break;
                 }
@@ -210,6 +219,7 @@ public sealed class TsRemapper
                 input = extra;
                 extra = ReadOnlySpan<byte>.Empty;
                 _srcPmtPid = -1;
+                separateAudio = true;
                 at = -PacketSize;
                 continue;
             }
@@ -279,7 +289,9 @@ public sealed class TsRemapper
         if (v0 != null && a0 != null)
         {
             var d = Clock.Signed(a0.Value - v0.Value);
-            if (Math.Abs(d) <= SyncLimit)
+            // A separate sound track shares the picture's clock, but its segments don't start exactly with the picture's,
+            // so a bigger offset there is real and must be kept, or the sound ends up behind the picture.
+            if (Math.Abs(d) <= (separateAudio ? SeparateSyncLimit : SyncLimit))
             {
                 // Keep the piece's own small offset between its audio and video.
                 vOut = target + (d < 0 ? -d : 0);
@@ -317,6 +329,8 @@ public sealed class TsRemapper
     }
 
     private const long SyncLimit = 2 * 90000;
+
+    private const long SeparateSyncLimit = 12 * 90000;
 
     /// <summary>Audio gaps longer than this are filled with silence.</summary>
     private const long FillThreshold = 90000;
@@ -368,7 +382,7 @@ public sealed class TsRemapper
     /// stretch of video with no audio makes Jellyfin's side wait for audio and stall, so audio that has fallen
     /// more than a second behind the video is topped up with silent AAC frames.
     /// </summary>
-    private void FillAudio(Stream output)
+    private void FillAudio(Stream output, long threshold = FillThreshold)
     {
         if (!_videoClock.Started)
         {
@@ -377,7 +391,7 @@ public sealed class TsRemapper
 
         var videoEnd = _videoClock.End;
         var from = _audioClock.Started ? _audioClock.End : _videoClock.SegmentFirstOut;
-        if (videoEnd - from < FillThreshold)
+        if (videoEnd - from < threshold)
         {
             return;
         }

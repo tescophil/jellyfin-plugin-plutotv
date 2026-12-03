@@ -110,19 +110,7 @@ public sealed partial class HlsFeeder
                 continue;
             }
 
-            if (_audioUrl != null)
-            {
-                try
-                {
-                    _audioList = Parse(await GetTextAsync(_audioUrl, ct).ConfigureAwait(false), new Uri(_audioUrl));
-                    Capture("playlists.txt", System.Text.Encoding.UTF8.GetBytes(
-                        $"==== {DateTime.UtcNow:O} {Short(new Uri(_audioList.Url))}\n{_audioList.Text}\n"));
-                }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException && !ct.IsCancellationRequested)
-                {
-                    _logger.LogDebug("Pluto stream {Channel}: sound playlist unreadable ({Error})", _label, ex.Message);
-                }
-            }
+            await RefreshAudioListAsync(ct).ConfigureAwait(false);
 
             // Start three segments from the live edge, like players do.
             next ??= list.Ended ? list.Segments[0].Sequence : list.Segments[Math.Max(0, list.Segments.Count - 3)].Sequence;
@@ -151,6 +139,15 @@ public sealed partial class HlsFeeder
                 // The matching piece of the separate sound track, if the channel has one: same media sequence.
                 byte[]? audioData = null;
                 var audioSeg = _audioList?.Segments.FirstOrDefault(a => a.Sequence == seg.Sequence);
+                for (var tries = 0; audioSeg == null && _audioUrl != null && tries < 3
+                     && (_audioList == null || _audioList.Segments.Count == 0 || _audioList.Segments[^1].Sequence < seg.Sequence); tries++)
+                {
+                    // The sound playlist can lag the picture one by a segment: look again rather than fill with silence.
+                    await Task.Delay(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
+                    await RefreshAudioListAsync(ct).ConfigureAwait(false);
+                    audioSeg = _audioList?.Segments.FirstOrDefault(a => a.Sequence == seg.Sequence);
+                }
+
                 if (audioSeg != null)
                 {
                     audioData = await DownloadSegmentAsync(audioSeg, ct).ConfigureAwait(false);
@@ -242,6 +239,26 @@ public sealed partial class HlsFeeder
         }
 
         return Parse(text, new Uri(url));
+    }
+
+
+    private async Task RefreshAudioListAsync(CancellationToken ct)
+    {
+        if (_audioUrl == null)
+        {
+            return;
+        }
+
+        try
+        {
+            _audioList = Parse(await GetTextAsync(_audioUrl, ct).ConfigureAwait(false), new Uri(_audioUrl));
+            Capture("playlists.txt", System.Text.Encoding.UTF8.GetBytes(
+                $"==== {DateTime.UtcNow:O} {Short(new Uri(_audioList.Url))}\n{_audioList.Text}\n"));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException && !ct.IsCancellationRequested)
+        {
+            _logger.LogDebug("Pluto stream {Channel}: sound playlist unreadable ({Error})", _label, ex.Message);
+        }
     }
 
     /// <summary>The highest-bandwidth variant, and the default audio rendition's playlist when sound is separate.</summary>
