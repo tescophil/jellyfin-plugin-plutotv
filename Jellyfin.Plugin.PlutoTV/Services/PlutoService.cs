@@ -107,6 +107,7 @@ public class PlutoService
                         var (map, note) = await _client.FetchCategoriesAsync(region, session, ct).ConfigureAwait(false);
                         var catLine = $"{region.Code}: {(map == null ? "category list not available (" + note + "), using each channel's own category" : note)}";
                         run.CategoryNote = run.CategoryNote == null ? catLine : run.CategoryNote + "\n" + catLine;
+                        Activity.Add(map == null ? ActivityKind.Warning : ActivityKind.Refresh, "Categories " + catLine);
                         if (map != null)
                         {
                             foreach (var ch in regionChannels)
@@ -164,6 +165,11 @@ public class PlutoService
             _logger.LogInformation(
                 "Pluto refresh done: {Channels} channels, {Checked} checked, {Failed} failing",
                 run.Channels, run.Checked, run.Failed);
+            foreach (var (problem, count) in run.TopErrors ?? new Dictionary<string, int>())
+            {
+                Activity.Add(ActivityKind.Warning, $"Most common problem: {problem} ({count} channel{(count == 1 ? string.Empty : "s")})");
+            }
+
             Activity.Add(ActivityKind.Refresh, $"Refresh finished: {run.Channels} channels, {run.Checked} checked, {run.Failed} failing");
         }
         finally

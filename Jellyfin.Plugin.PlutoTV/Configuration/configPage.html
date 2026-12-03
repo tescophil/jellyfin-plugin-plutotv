@@ -444,10 +444,6 @@
                         <button id="btnClearActivity" is="emby-button" type="button" class="raised"><span>Clear</span></button>
                     </div>
                 </div>
-                <fieldset class="verticalSection ptv-adv">
-                    <legend>Last run</legend>
-                    <pre id="runSummary" class="ptv-log" style="margin:0"></pre>
-                </fieldset>
                 <fieldset class="verticalSection ptv-adv" id="sampleBox" style="display:none">
                     <legend>Diagnostic samples</legend>
                     <div class="fieldDescription">Raw details from a few failing channels (tokens removed). Copy all of this and send it if many channels fail.</div>
@@ -765,13 +761,6 @@
                 }
                 el('summaryLine').textContent = parts.join(' - ') || 'No refresh has run yet.';
 
-                var lines = [parts.join(' - ') || 'No refresh has run yet.'];
-                if (run && run.CategoryNote) { lines.push('Categories: ' + run.CategoryNote); }
-                var te = (run && run.TopErrors) || {};
-                Object.keys(te).sort(function (a, b) { return te[b] - te[a]; }).forEach(function (k) {
-                    lines.push('Problem: ' + k + ' (' + te[k] + ' channels)');
-                });
-                el('runSummary').textContent = lines.join('\n');
                 var samples = (run && run.Samples) || [];
                 el('Samples').value = samples.join('\n\n');
                 el('sampleBox').style.display = samples.length ? '' : 'none';
