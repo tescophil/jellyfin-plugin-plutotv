@@ -4,8 +4,8 @@ A Jellyfin plugin that puts [Pluto TV](https://pluto.tv)'s free live channels in
 **checks that each channel is really streaming video** before it shows up.
 
 It replaces the usual workaround of running a scraper in Docker (such as
-[`pluto_tv_scraper`](https://github.com/4v3ngR/pluto_tv_scraper)) that writes an M3U playlist and an XMLTV guide
-file which you then import into Jellyfin by hand. Everything happens inside Jellyfin instead.
+[`pluto_tv_scraper`](https://github.com/4v3ngR/pluto_tv_scraper)) and a transcoder (like SynthIPTV). The scraper writes an M3U playlist and an XMLTV guide
+file, which you then import into Jellyfin by hand. Everything happens inside Jellyfin instead.
 
 ![Pluto TV channels in the Jellyfin guide](docs/images/jellyfin-guide.png)
 
