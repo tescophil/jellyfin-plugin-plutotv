@@ -23,17 +23,15 @@ namespace Jellyfin.Plugin.PlutoTV.Api;
 [Route("PlutoTV")]
 public class PlutoController : ControllerBase
 {
-    private const string TunerName = "Pluto TV (plugin)";
-
     private readonly PlutoService _service;
     private readonly PlutoClient _client;
     private readonly ChannelStore _store;
     private readonly PlaylistBuilder _builder;
     private readonly StreamRemuxer _remuxer;
-    private readonly IServerConfigurationManager _serverConfig;
     private readonly ITaskManager _taskManager;
     private readonly ISessionManager _sessions;
     private readonly ILiveTvManager _liveTv;
+    private readonly LiveTvRegistrar _registrar;
     private readonly ILogger<PlutoController> _logger;
 
     public PlutoController(
@@ -42,10 +40,10 @@ public class PlutoController : ControllerBase
         ChannelStore store,
         PlaylistBuilder builder,
         StreamRemuxer remuxer,
-        IServerConfigurationManager serverConfig,
         ITaskManager taskManager,
         ISessionManager sessions,
         ILiveTvManager liveTv,
+        LiveTvRegistrar registrar,
         ILogger<PlutoController> logger)
     {
         _service = service;
@@ -53,10 +51,10 @@ public class PlutoController : ControllerBase
         _store = store;
         _builder = builder;
         _remuxer = remuxer;
-        _serverConfig = serverConfig;
         _taskManager = taskManager;
         _sessions = sessions;
         _liveTv = liveTv;
+        _registrar = registrar;
         _logger = logger;
     }
 
@@ -290,15 +288,6 @@ public class PlutoController : ControllerBase
 
     // ---- admin endpoints (settings page) ----
 
-    [HttpGet("Urls")]
-    [Authorize(Policy = "RequiresElevation")]
-    public IActionResult Urls()
-    {
-        var b = BaseUrl();
-        var k = Uri.EscapeDataString(Cfg.AccessKey);
-        return Ok(new { Playlist = $"{b}/PlutoTV/playlist.m3u?key={k}", Guide = $"{b}/PlutoTV/guide.xml?key={k}" });
-    }
-
     [HttpGet("Defaults")]
     [Authorize(Policy = "RequiresElevation")]
     public IActionResult Defaults() => Ok(new
@@ -400,6 +389,7 @@ public class PlutoController : ControllerBase
         return Ok(new
         {
             Running = _service.IsRunning,
+            InLiveTv = _registrar.IsRegistered(),
             IconVersion = IconGenerator.Version,
             Progress = _service.Progress,
             Phase = _service.Phase,
@@ -438,58 +428,5 @@ public class PlutoController : ControllerBase
         // Run it as the scheduled task so it shows with a progress bar on the dashboard and under Scheduled Tasks.
         _taskManager.QueueScheduledTask<ScheduledTasks.RefreshTask>();
         return Ok(new { Started = true, Message = "Refresh started. Channel checks take a few minutes." });
-    }
-
-    /// <summary>Adds (or updates) an M3U tuner and an XMLTV guide provider in Jellyfin's Live TV settings.</summary>
-    [HttpPost("Register")]
-    [Authorize(Policy = "RequiresElevation")]
-    public IActionResult Register()
-    {
-        var b = BaseUrl();
-        var k = Uri.EscapeDataString(Cfg.AccessKey);
-        var playlistUrl = $"{b}/PlutoTV/playlist.m3u?key={k}";
-        var guideUrl = $"{b}/PlutoTV/guide.xml?key={k}";
-
-        var options = _serverConfig.GetConfiguration<LiveTvOptions>("livetv");
-
-        // Replace every entry that points at this plugin (however it was added, by this button or by hand), reusing
-        // its id, so clicking again never creates a second tuner or guide and duplicates the channels.
-        bool OurTuner(TunerHostInfo t) =>
-            t.Id == Cfg.RegisteredTunerId || t.FriendlyName == TunerName
-            || (t.Url ?? string.Empty).Contains("/PlutoTV/playlist.m3u", StringComparison.OrdinalIgnoreCase);
-        bool OurListing(ListingsProviderInfo l) =>
-            l.Id == Cfg.RegisteredListingId
-            || (l.Path ?? string.Empty).Contains("/PlutoTV/guide.xml", StringComparison.OrdinalIgnoreCase);
-
-        var allTuners = options.TunerHosts ?? Array.Empty<TunerHostInfo>();
-        var existingTuner = allTuners.FirstOrDefault(t => t.Id == Cfg.RegisteredTunerId) ?? allTuners.FirstOrDefault(OurTuner);
-        var tuners = allTuners.Where(t => !OurTuner(t)).ToList();
-        var tunerId = existingTuner?.Id is { Length: > 0 } tid ? tid : Guid.NewGuid().ToString("N");
-        var tuner = existingTuner ?? new TunerHostInfo { Type = "m3u", FriendlyName = TunerName };
-        tuner.Id = tunerId;
-        tuner.Url = playlistUrl;
-        tuners.Add(tuner);
-
-        var allListings = options.ListingProviders ?? Array.Empty<ListingsProviderInfo>();
-        var existingListing = allListings.FirstOrDefault(l => l.Id == Cfg.RegisteredListingId) ?? allListings.FirstOrDefault(OurListing);
-        var listings = allListings.Where(l => !OurListing(l)).ToList();
-        var listingId = existingListing?.Id is { Length: > 0 } lid ? lid : Guid.NewGuid().ToString("N");
-        var listing = existingListing ?? new ListingsProviderInfo { Type = "xmltv", EnableAllTuners = true };
-        listing.Id = listingId;
-        listing.Path = guideUrl;
-        listings.Add(listing);
-
-        options.TunerHosts = tuners.ToArray();
-        options.ListingProviders = listings.ToArray();
-        _serverConfig.SaveConfiguration("livetv", options);
-
-        Cfg.RegisteredTunerId = tunerId;
-        Cfg.RegisteredListingId = listingId;
-        Plugin.Instance!.SaveConfiguration();
-
-        return Ok(new
-        {
-            Message = "Added to Live TV. Open Dashboard > Live TV and use 'Refresh Guide Data' (or restart Jellyfin) to load the channels."
-        });
     }
 }

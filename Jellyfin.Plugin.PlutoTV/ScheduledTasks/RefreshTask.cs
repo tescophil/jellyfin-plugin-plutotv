@@ -8,11 +8,13 @@ public class RefreshTask : IScheduledTask
 {
     private readonly PlutoService _service;
     private readonly GuideRefresher _guide;
+    private readonly LiveTvRegistrar _registrar;
 
-    public RefreshTask(PlutoService service, GuideRefresher guide)
+    public RefreshTask(PlutoService service, GuideRefresher guide, LiveTvRegistrar registrar)
     {
         _service = service;
         _guide = guide;
+        _registrar = registrar;
     }
 
     public string Name => "Refresh Pluto TV channels and check streams";
@@ -27,6 +29,7 @@ public class RefreshTask : IScheduledTask
     public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
         await _service.RefreshAsync(true, progress, cancellationToken).ConfigureAwait(false);
+        _registrar.Ensure();
         if (Plugin.Instance!.Configuration.RefreshJellyfinGuide)
         {
             _guide.Run();

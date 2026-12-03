@@ -16,5 +16,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<PlutoService>();
         serviceCollection.AddSingleton<StreamRemuxer>();
         serviceCollection.AddSingleton<GuideRefresher>();
+        serviceCollection.AddSingleton<LiveTvRegistrar>();
+        serviceCollection.AddHostedService<LiveTvStartup>();
     }
 }

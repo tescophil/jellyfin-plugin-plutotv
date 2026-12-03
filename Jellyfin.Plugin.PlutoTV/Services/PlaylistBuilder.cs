@@ -35,10 +35,9 @@ public class PlaylistBuilder
             sb.Append(" tvg-logo=\"").Append(Attr(LogoOf(baseUrl, c))).Append('"');
 
             sb.Append(" group-title=\"").Append(Attr(v.Group)).Append("\",").Append(M3uName(c.Name)).Append('\n');
-            // Remuxed: a continuous .ts feed Jellyfin can buffer and share. Otherwise: a redirect to Pluto's own HLS.
-            var (path, ext) = cfg.RemuxStreams ? ("live", ".ts") : ("stream", ".m3u8");
-            sb.Append(baseUrl).Append("/PlutoTV/").Append(path).Append('/').Append(Uri.EscapeDataString(c.Region)).Append('/')
-              .Append(Uri.EscapeDataString(c.PlutoId)).Append(ext).Append("?key=").Append(Uri.EscapeDataString(cfg.AccessKey)).Append('\n');
+            // A continuous .ts feed the plugin builds from Pluto's HLS, which Jellyfin can buffer and share.
+            sb.Append(baseUrl).Append("/PlutoTV/live/").Append(Uri.EscapeDataString(c.Region)).Append('/')
+              .Append(Uri.EscapeDataString(c.PlutoId)).Append(".ts?key=").Append(Uri.EscapeDataString(cfg.AccessKey)).Append('\n');
         }
 
         return sb.ToString();

@@ -11,7 +11,7 @@ Jellyfin itself refreshes Live TV guide data on its own schedule. After you chan
 
 Things you might do from time to time on the **Channels** tab:
 
-- Tick channels from other regions you want, then **Refresh channels and check streams now**.
+- Tick channels from other regions you want, then **Refresh Channels**.
 - Untick channels you do not want.
 - Look at the *Hidden* count after a few days. A channel that stays hidden for weeks has probably been removed by Pluto.
 
@@ -21,9 +21,8 @@ Things you might do from time to time on the **Channels** tab:
 - **Installed manually:** download the new release zip, delete the old plugin folder from the plugins directory,
   unzip the new one in a new folder (named with the new version), and restart Jellyfin.
 
-Your settings, channel selections and the stored channel list survive an update. If the new version changes the
-playlist or guide address, click **Add to Live TV** again. It updates its own tuner and guide entries instead of
-adding duplicates.
+Your settings, channel selections and the stored channel list survive an update. The plugin checks its tuner and guide entries in
+Live TV at every start and repairs them if needed, without adding duplicates.
 
 > **Jellyfin upgrades.** Plugins are tied to the server's major version. After moving to a new major version of
 > Jellyfin, the plugin may show as *NotSupported* until a release built for that version exists.
@@ -52,7 +51,7 @@ connection problem, does not hide anything, and says so. Check the server can re
 *Channels checked at once* value. Pluto can also block some server IP ranges (for example certain cloud hosts).
 
 **A region says it failed.**
-The IP address used for that region may no longer map to that country. Replace it on the Data sources tab
+The IP address used for that region may no longer map to that country. Replace it on the Advanced tab
 (use **Test saved sources**). Your other regions keep their previous channel list.
 
 **Channels have no guide data.**
@@ -63,14 +62,14 @@ the plugin and then run Refresh Guide Data in Jellyfin.
 Jellyfin stores what it downloaded earlier. The plugin puts a version number on its guide and icon addresses to
 force a fresh download. If an old guide is still being used, delete the files in Jellyfin's `xmltv` cache folder
 and run Refresh Guide Data. If channels were created earlier with a broken logo address, removing the Pluto tuner
-and using **Add to Live TV** again makes Jellyfin recreate them (this resets favourites on those channels).
+and restarting Jellyfin makes the plugin add it again and Jellyfin recreate the channels (this resets favourites on those channels).
 
 **A channel plays in the plugin test but not in a client.**
 Some clients are fussy about Pluto's encrypted HLS streams, particularly ones that restream through ffmpeg.
 Try another client, and report the client name and the channel in an issue.
 
 **Everything stopped working at once.**
-Pluto may have changed its web addresses. Use **Test saved sources** on the Data sources tab; it shows which
+Pluto may have changed its web addresses. Use **Test saved sources** on the Advanced tab; it shows which
 step fails (session, channel list or categories). If the addresses changed you can enter the new ones there;
 if the response format changed, the plugin needs an update.
 
