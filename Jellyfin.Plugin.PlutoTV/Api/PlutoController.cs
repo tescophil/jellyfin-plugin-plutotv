@@ -32,6 +32,7 @@ public class PlutoController : ControllerBase
     private readonly ISessionManager _sessions;
     private readonly ILiveTvManager _liveTv;
     private readonly LiveTvRegistrar _registrar;
+    private readonly Microsoft.Extensions.Hosting.IHostApplicationLifetime _lifetime;
     private readonly ILogger<PlutoController> _logger;
 
     public PlutoController(
@@ -44,6 +45,7 @@ public class PlutoController : ControllerBase
         ISessionManager sessions,
         ILiveTvManager liveTv,
         LiveTvRegistrar registrar,
+        Microsoft.Extensions.Hosting.IHostApplicationLifetime lifetime,
         ILogger<PlutoController> logger)
     {
         _service = service;
@@ -55,6 +57,7 @@ public class PlutoController : ControllerBase
         _sessions = sessions;
         _liveTv = liveTv;
         _registrar = registrar;
+        _lifetime = lifetime;
         _logger = logger;
     }
 
@@ -214,7 +217,9 @@ public class PlutoController : ControllerBase
 
         // Jellyfin sometimes keeps a Live TV stream open after everyone has stopped watching it, and with a video mode
         // that re-encodes, that costs a lot of CPU for nothing. Stop the stream ourselves then.
-        using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        // Also stop when Jellyfin shuts down: a live stream never ends by itself, and an open request would hold up
+        // the shutdown until systemd gives up and kills the server.
+        using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.ApplicationStopping);
         var guard = StopWhenUnwatchedAsync(name, streamCts);
         try
         {
