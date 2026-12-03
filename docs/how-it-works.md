@@ -75,8 +75,9 @@ encoder, or x264 if there is none or it fails. That avoids the picture-size swit
 stops reading. If the playlist ends or nothing arrives for 15 seconds, the plugin starts again on a fresh Pluto
 session, continuing the timestamps from the last frame it sent.
 
-Leave **Read input at native frame rate** and **Ignore DTS** off on the M3U tuner: the plugin already paces the
-feed and cleans its timestamps, and with them on Jellyfin's ffmpeg can freeze at ad breaks.
+The plugin keeps **Read input at native frame rate** and **Ignore DTS** off on its M3U tuner (it turns them off
+if they are on): it already paces the feed and cleans its timestamps, and with them on Jellyfin's ffmpeg can freeze
+at ad breaks.
 
 
 ## The health check

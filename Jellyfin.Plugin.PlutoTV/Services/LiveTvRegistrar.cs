@@ -109,6 +109,16 @@ public class LiveTvRegistrar
             Activity.Add(ActivityKind.Setup, "Updated the Pluto TV tuner address in Live TV: " + Redact(tuner.Url));
         }
 
+        // The plugin paces the feed and cleans its timestamps itself. With Jellyfin's "Read input at native frame
+        // rate" or "Ignore DTS" on (Ignore DTS is on for a new tuner), Jellyfin's ffmpeg stalls at Pluto's joins.
+        if (tuner.IgnoreDts || tuner.ReadAtNativeFramerate)
+        {
+            tuner.IgnoreDts = false;
+            tuner.ReadAtNativeFramerate = false;
+            changed = true;
+            Activity.Add(ActivityKind.Setup, "Turned off 'Ignore DTS' and 'Read input at native frame rate' on the Pluto TV tuner");
+        }
+
         // The guide lives on the same address as the playlist.
         var baseOfTuner = BaseOf(tuner.Url, PlaylistPath) ?? BaseUrl();
         var guideUrl = $"{baseOfTuner}{GuidePath}?key={key}";
