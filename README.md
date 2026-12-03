@@ -4,8 +4,8 @@ A Jellyfin plugin that puts [Pluto TV](https://pluto.tv)'s free live channels in
 **checks that each channel is really streaming video** before it shows up.
 
 It replaces the usual workaround of running a scraper in Docker (such as
-[`pluto_tv_scraper`](https://github.com/4v3ngR/pluto_tv_scraper)) that writes an M3U playlist and an XMLTV guide
-file which you then import into Jellyfin by hand. Everything happens inside Jellyfin instead.
+[`pluto_tv_scraper`](https://github.com/4v3ngR/pluto_tv_scraper)) and a stream proxy (like SynthIPTV or ThreadFin). The scraper writes an M3U playlist and an XMLTV guide
+file, which you then import into Jellyfin by hand. Everything happens inside Jellyfin instead.
 
 ![Pluto TV channels in the Jellyfin guide](docs/images/jellyfin-guide.png)
 
@@ -107,6 +107,14 @@ and with those options on Jellyfin's own FFmpeg can freeze at ad breaks. Channel
 Pluto only fills some ad slots for web-type sessions like the plugin's. Where it has no ad, it shows its own looping
 bumper or "back soon" card instead, so you may see those in Jellyfin where the official app shows ads. That is
 Pluto's choice, not a fault.
+
+### Ads without sound
+
+Now and then Pluto sends an ad with no sound at all: its stream server leaves the ad's audio out of the stream it
+hands to web-type players, so the picture arrives on its own. The plugin can't fetch that sound separately (Pluto
+only serves it through signed links it never provides), so it plays silence for the length of the ad. Sound comes
+back with the next ad or the programme, and the stream doesn't stall. The log says `has no sound; filling with
+silence` when this happens.
 
 ## Requirements
 

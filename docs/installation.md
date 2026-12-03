@@ -72,8 +72,8 @@ The result is `dist/Pluto_TV_<version>/` (copy it into the plugins directory as 
    URLs shown on that tab (Live TV > Tuner Devices > M3U, and Live TV > TV Guide Data Providers > XMLTV).
 5. **Dashboard > Scheduled Tasks**, run **Refresh Guide Data**, and wait for it to finish. Channels and guide data
    then appear under **Live TV**.
-6. If you used a Docker scraper before, stop it and remove its old tuner and guide entries so channels do not
-   appear twice.
+6. If you used a Docker scraper or a stream proxy (like SynthIPTV or ThreadFin) for Pluto before, stop it and remove
+   its old tuner and guide entries so channels do not appear twice.
 
 > **Server address.** The playlist contains links back to your Jellyfin server. The plugin builds them from the
 > address you used in the browser when you clicked *Add to Live TV*. If Jellyfin cannot reach itself on that

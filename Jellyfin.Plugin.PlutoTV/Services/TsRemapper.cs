@@ -37,6 +37,7 @@ public sealed class TsRemapper
     private byte _ccPmt = 0x0F;
     private bool _tablesDue = true;
     private bool _discontinuity;
+    private int _audioPackets;
     private readonly Clock _videoClock = new(3003, false);
     private readonly Clock _audioClock = new(1920, true);
 
@@ -85,22 +86,42 @@ public sealed class TsRemapper
     }
 
     /// <summary>Remaps one whole (decrypted) segment and writes the result to <paramref name="output"/>.</summary>
-    public void Process(ReadOnlySpan<byte> input, Stream output)
+    public void Process(ReadOnlySpan<byte> input, Stream output) => Process(input, ReadOnlySpan<byte>.Empty, output);
+
+    /// <summary>
+    /// Remaps one segment whose sound comes as a separate segment (channels with a separate audio rendition):
+    /// <paramref name="video"/> and <paramref name="audio"/> cover the same stretch of time and are merged.
+    /// </summary>
+    public void Process(ReadOnlySpan<byte> video, ReadOnlySpan<byte> audio, Stream output)
     {
-        ProcessPackets(input, output);
-        FillAudio(output);
+        video = FromSync(video);
+        audio = FromSync(audio);
+        AnchorIfJoin(video, audio);
+        _audioPackets = 0;
+        ProcessPackets(video, output);
+
+        // Ads on these channels often carry their own sound inside the video segment as well; use only one copy.
+        var separate = !audio.IsEmpty && _audioPackets == 0;
+        if (separate)
+        {
+            // The audio segment has its own tables, read afresh.
+            _srcPmtPid = -1;
+            ProcessPackets(audio, output);
+        }
+
+        // A separate sound segment doesn't end exactly where its picture segment does, so only a long shortfall
+        // there means sound is really missing.
+        FillAudio(output, separate && _audioPackets > 0 ? SeparateSyncLimit : FillThreshold);
+    }
+
+    private static ReadOnlySpan<byte> FromSync(ReadOnlySpan<byte> input)
+    {
+        var start = input.IndexOf((byte)0x47);
+        return start < 0 ? ReadOnlySpan<byte>.Empty : input[start..];
     }
 
     private void ProcessPackets(ReadOnlySpan<byte> input, Stream output)
     {
-        var start = input.IndexOf((byte)0x47);
-        if (start < 0)
-        {
-            return;
-        }
-
-        input = input[start..];
-        AnchorIfJoin(input);
         var packet = new byte[PacketSize];
         while (input.Length >= PacketSize)
         {
@@ -140,6 +161,7 @@ public sealed class TsRemapper
             else if (pid == _srcAudioPid)
             {
                 newPid = AudioPid;
+                _audioPackets++;
             }
             else
             {
@@ -178,16 +200,28 @@ public sealed class TsRemapper
     /// tracks separately would let a piece whose audio is shorter (or missing) than its video push the two tracks
     /// apart for good, which is what put video seconds behind audio after ad breaks.
     /// </summary>
-    private void AnchorIfJoin(ReadOnlySpan<byte> input)
+    private void AnchorIfJoin(ReadOnlySpan<byte> input, ReadOnlySpan<byte> extra)
     {
         long? v0 = null, a0 = null, vFirst = null;
         var videoPes = 0;
+        var separateAudio = false;
         var packet = new byte[PacketSize];
-        for (var at = 0; at + PacketSize <= input.Length && (videoPes < 8 || a0 == null); at += PacketSize)
+        for (var at = 0; ; at += PacketSize)
         {
-            if (input[at] != 0x47)
+            if (at + PacketSize > input.Length || input[at] != 0x47 || (videoPes >= 8 && a0 != null))
             {
-                break;
+                if (extra.IsEmpty || a0 != null)
+                {
+                    break;
+                }
+
+                // Carry on into the separate audio segment, which has its own tables.
+                input = extra;
+                extra = ReadOnlySpan<byte>.Empty;
+                _srcPmtPid = -1;
+                separateAudio = true;
+                at = -PacketSize;
+                continue;
             }
 
             input.Slice(at, PacketSize).CopyTo(packet);
@@ -213,6 +247,10 @@ public sealed class TsRemapper
             }
         }
 
+        // Leave the tables to be read again by the main pass.
+        _srcPmtPid = -1;
+        _srcVideoPid = -1;
+        _srcAudioPid = -1;
         if (v0 == null && a0 == null)
         {
             return;
@@ -251,7 +289,9 @@ public sealed class TsRemapper
         if (v0 != null && a0 != null)
         {
             var d = Clock.Signed(a0.Value - v0.Value);
-            if (Math.Abs(d) <= SyncLimit)
+            // A separate sound track shares the picture's clock, but its segments don't start exactly with the picture's,
+            // so a bigger offset there is real and must be kept, or the sound ends up behind the picture.
+            if (Math.Abs(d) <= (separateAudio ? SeparateSyncLimit : SyncLimit))
             {
                 // Keep the piece's own small offset between its audio and video.
                 vOut = target + (d < 0 ? -d : 0);
@@ -289,6 +329,8 @@ public sealed class TsRemapper
     }
 
     private const long SyncLimit = 2 * 90000;
+
+    private const long SeparateSyncLimit = 12 * 90000;
 
     /// <summary>Audio gaps longer than this are filled with silence.</summary>
     private const long FillThreshold = 90000;
@@ -340,7 +382,7 @@ public sealed class TsRemapper
     /// stretch of video with no audio makes Jellyfin's side wait for audio and stall, so audio that has fallen
     /// more than a second behind the video is topped up with silent AAC frames.
     /// </summary>
-    private void FillAudio(Stream output)
+    private void FillAudio(Stream output, long threshold = FillThreshold)
     {
         if (!_videoClock.Started)
         {
@@ -349,7 +391,7 @@ public sealed class TsRemapper
 
         var videoEnd = _videoClock.End;
         var from = _audioClock.Started ? _audioClock.End : _videoClock.SegmentFirstOut;
-        if (videoEnd - from < FillThreshold)
+        if (videoEnd - from < threshold)
         {
             return;
         }

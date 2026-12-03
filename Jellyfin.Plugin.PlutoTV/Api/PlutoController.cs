@@ -4,6 +4,8 @@ using Jellyfin.Plugin.PlutoTV.Configuration;
 using Jellyfin.Plugin.PlutoTV.Services;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Configuration;
+using MediaBrowser.Controller.LiveTv;
+using MediaBrowser.Controller.Session;
 using MediaBrowser.Model.LiveTv;
 using MediaBrowser.Model.Tasks;
 using Microsoft.AspNetCore.Authorization;
@@ -30,6 +32,8 @@ public class PlutoController : ControllerBase
     private readonly StreamRemuxer _remuxer;
     private readonly IServerConfigurationManager _serverConfig;
     private readonly ITaskManager _taskManager;
+    private readonly ISessionManager _sessions;
+    private readonly ILiveTvManager _liveTv;
     private readonly ILogger<PlutoController> _logger;
 
     public PlutoController(
@@ -40,6 +44,8 @@ public class PlutoController : ControllerBase
         StreamRemuxer remuxer,
         IServerConfigurationManager serverConfig,
         ITaskManager taskManager,
+        ISessionManager sessions,
+        ILiveTvManager liveTv,
         ILogger<PlutoController> logger)
     {
         _service = service;
@@ -49,6 +55,8 @@ public class PlutoController : ControllerBase
         _remuxer = remuxer;
         _serverConfig = serverConfig;
         _taskManager = taskManager;
+        _sessions = sessions;
+        _liveTv = liveTv;
         _logger = logger;
     }
 
@@ -205,7 +213,79 @@ public class PlutoController : ControllerBase
         Response.ContentType = "video/mp2t";
         Response.Headers.CacheControl = "no-store";
         await Response.StartAsync(ct).ConfigureAwait(false);
-        await _remuxer.CopyToAsync(GetUrl, PlutoClient.UserAgent, Response.Body, name, ct).ConfigureAwait(false);
+
+        // Jellyfin sometimes keeps a Live TV stream open after everyone has stopped watching it, and with a video mode
+        // that re-encodes, that costs a lot of CPU for nothing. Stop the stream ourselves then.
+        using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var guard = StopWhenUnwatchedAsync(name, streamCts);
+        try
+        {
+            await _remuxer.CopyToAsync(GetUrl, PlutoClient.UserAgent, Response.Body, name, streamCts.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            await streamCts.CancelAsync().ConfigureAwait(false);
+            await guard.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>How long a stream may run with no one watching its channel and nothing recording.</summary>
+    internal static TimeSpan UnwatchedLimit { get; set; } = TimeSpan.FromMinutes(2);
+
+    private async Task StopWhenUnwatchedAsync(string name, CancellationTokenSource stream)
+    {
+        var check = TimeSpan.FromSeconds(30);
+        var unwatchedSince = DateTime.UtcNow;
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(check, stream.Token).ConfigureAwait(false);
+                if (await InUseAsync(name, stream.Token).ConfigureAwait(false))
+                {
+                    unwatchedSince = DateTime.UtcNow;
+                }
+                else if (DateTime.UtcNow - unwatchedSince >= UnwatchedLimit)
+                {
+                    _logger.LogInformation(
+                        "Pluto stream for {Channel}: no one is watching this channel and nothing is recording; stopping it", name);
+                    await stream.CancelAsync().ConfigureAwait(false);
+                    return;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task<bool> InUseAsync(string name, CancellationToken ct)
+    {
+        try
+        {
+            // Jellyfin names the channel after the playlist entry, where commas become spaces.
+            static string Listed(string n) => n.Replace(',', ' ').Trim();
+            var ours = Listed(name);
+            var known = _store.GetChannels().Select(c => Listed(c.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var playing = _sessions.Sessions
+                .Where(s => s.NowPlayingItem?.Type == Jellyfin.Data.Enums.BaseItemKind.TvChannel)
+                .Select(s => s.NowPlayingItem.Name?.Trim() ?? string.Empty);
+
+            // A channel name we don't recognise (renamed in Jellyfin, say) might be this stream: keep it then.
+            if (playing.Any(p => string.Equals(p, ours, StringComparison.OrdinalIgnoreCase) || !known.Contains(p)))
+            {
+                return true;
+            }
+
+            var timers = await _liveTv.GetTimers(new TimerQuery(), ct).ConfigureAwait(false);
+            return timers.Items.Any(t => t.Status == RecordingStatus.InProgress);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // If Jellyfin can't tell us, assume the stream is wanted.
+            _logger.LogDebug(ex, "Could not check whether Live TV is in use");
+            return true;
+        }
     }
 
     // ---- admin endpoints (settings page) ----
