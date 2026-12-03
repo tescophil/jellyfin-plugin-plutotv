@@ -27,6 +27,35 @@
             padding: .75em 1.1em; font-size: 1em; cursor: pointer; transition: opacity .15s; }
         #PlutoConfigPage .ptv-tab:hover { opacity: .9; }
         #PlutoConfigPage .ptv-tab.active { opacity: 1; border-bottom-color: var(--ptv-accent); font-weight: 600; }
+        #PlutoConfigPage .ptv-advtoggle { margin-left: auto; align-self: center; display: inline-flex; align-items: center; gap: .35em;
+            background: none; border: 1px solid var(--ptv-line); border-radius: 2em; color: inherit; opacity: .8; padding: .35em .9em;
+            font-size: .88em; cursor: pointer; }
+        #PlutoConfigPage .ptv-advtoggle:hover { opacity: 1; border-color: var(--ptv-accent); }
+        #PlutoConfigPage .ptv-advtoggle .material-icons { font-size: 18px; }
+        #PlutoConfigPage:not(.ptv-show-adv) .ptv-adv { display: none; }
+        #PlutoConfigPage .ptv-activity { height: calc(100vh - 360px); min-height: 360px; overflow-y: auto; background: rgba(0,0,0,.35);
+            border: 1px solid var(--ptv-line); border-radius: 8px; padding: .5em .2em; font-family: ui-monospace, Menlo, Consolas, monospace;
+            font-size: .85em; line-height: 1.5; }
+        #PlutoConfigPage .ptv-act { display: flex; gap: .8em; padding: .05em .7em; border-left: 3px solid transparent; }
+        #PlutoConfigPage .ptv-act:hover { background: rgba(128,128,128,.12); }
+        #PlutoConfigPage .ptv-act .t { opacity: .55; white-space: nowrap; }
+        #PlutoConfigPage .ptv-act .k { width: 5.2em; flex: none; font-weight: 700; text-transform: uppercase; font-size: .85em; padding-top: .1em; }
+        #PlutoConfigPage .ptv-act .c { opacity: .85; white-space: nowrap; width: 11em; max-width: 11em; overflow: hidden; text-overflow: ellipsis; flex: none; }
+        #PlutoConfigPage .ptv-act .m { flex: 1; word-break: break-word; }
+        #PlutoConfigPage .ptv-act.Info { border-left-color: #9aa0a6; } #PlutoConfigPage .ptv-act.Info .k { color: #9aa0a6; }
+        #PlutoConfigPage .ptv-act.Setup { border-left-color: #26c6da; } #PlutoConfigPage .ptv-act.Setup .k { color: #26c6da; }
+        #PlutoConfigPage .ptv-act.Refresh { border-left-color: #66bb6a; } #PlutoConfigPage .ptv-act.Refresh .k { color: #66bb6a; }
+        #PlutoConfigPage .ptv-act.Stream { border-left-color: #42a5f5; } #PlutoConfigPage .ptv-act.Stream .k { color: #42a5f5; }
+        #PlutoConfigPage .ptv-act.Ad { border-left-color: #ab47bc; } #PlutoConfigPage .ptv-act.Ad .k { color: #ce93d8; }
+        #PlutoConfigPage .ptv-act.Join { border-left-color: #7e57c2; } #PlutoConfigPage .ptv-act.Join .k { color: #b39ddb; }
+        #PlutoConfigPage .ptv-act.Silence { border-left-color: #ffca28; } #PlutoConfigPage .ptv-act.Silence .k { color: #ffca28; }
+        #PlutoConfigPage .ptv-act.Warning { border-left-color: #ff9800; } #PlutoConfigPage .ptv-act.Warning .k { color: #ffb74d; }
+        #PlutoConfigPage .ptv-act.Error { border-left-color: #ef5350; background: rgba(239,83,80,.08); } #PlutoConfigPage .ptv-act.Error .k { color: #ff8a80; }
+        #PlutoConfigPage .ptv-kinds { display: flex; flex-wrap: wrap; gap: .4em; margin-bottom: .7em; align-items: center; }
+        #PlutoConfigPage .ptv-kind { border: 1px solid var(--ptv-line); background: none; color: inherit; border-radius: 2em; padding: .2em .75em;
+            font-size: .82em; cursor: pointer; display: inline-flex; align-items: center; gap: .4em; }
+        #PlutoConfigPage .ptv-kind i { width: .7em; height: .7em; border-radius: 50%; display: inline-block; }
+        #PlutoConfigPage .ptv-kind.off { opacity: .4; }
         #PlutoConfigPage .ptv-panel { display: none; }
         #PlutoConfigPage .ptv-panel.active { display: block; }
 
@@ -95,9 +124,9 @@
         #PlutoConfigPage .ptv-pager button { padding: .4em .9em; margin: 0; }
         #PlutoConfigPage .ptv-pager select { background: rgba(128,128,128,.15); color: inherit; border: 1px solid var(--ptv-line); padding: .3em; border-radius: 4px; }
 
-        #PlutoConfigPage form fieldset.verticalSection { background: var(--ptv-card); border: 1px solid var(--ptv-line); border-radius: 10px;
+        #PlutoConfigPage fieldset.verticalSection { background: var(--ptv-card); border: 1px solid var(--ptv-line); border-radius: 10px;
             padding: .6em 1.3em 1.1em; margin: 0 0 1.1em; }
-        #PlutoConfigPage form fieldset.verticalSection legend { font-size: 1.1em; font-weight: 600; padding: 0 .4em; }
+        #PlutoConfigPage fieldset.verticalSection legend { font-size: 1.1em; font-weight: 600; padding: 0 .4em; }
         #PlutoConfigPage .ptv-save { position: sticky; bottom: 0; padding: .8em 0; z-index: 2;
             background: linear-gradient(to top, var(--ptv-bg, rgba(16,16,16,.92)) 70%, transparent); }
         #PlutoConfigPage .ptv-save button { margin: 0; }
@@ -130,11 +159,12 @@
 
             <div class="ptv-tabs" role="tablist">
                 <button type="button" class="ptv-tab active" data-tab="channels">Channels</button>
-                <button type="button" class="ptv-tab" data-tab="lineup">Lineup</button>
-                <button type="button" class="ptv-tab" data-tab="health">Stream checks</button>
-                <button type="button" class="ptv-tab" data-tab="livetv">Playback</button>
-                <button type="button" class="ptv-tab" data-tab="sources">Advanced</button>
                 <button type="button" class="ptv-tab" data-tab="log">Log</button>
+                <button type="button" class="ptv-tab ptv-adv" data-tab="lineup">Lineup</button>
+                <button type="button" class="ptv-tab ptv-adv" data-tab="health">Stream checks</button>
+                <button type="button" class="ptv-tab ptv-adv" data-tab="livetv">Playback</button>
+                <button type="button" class="ptv-tab ptv-adv" data-tab="sources">Sources</button>
+                <button type="button" id="btnAdvanced" class="ptv-advtoggle"><span class="material-icons tune" aria-hidden="true"></span><span id="advLabel">Show advanced</span></button>
             </div>
 
             <!-- ============ Channels ============ -->
@@ -236,7 +266,7 @@
                         <label class="emby-checkbox-label"><input id="FetchAllRegions" type="checkbox" is="emby-checkbox" /><span>Also list the channels of every known region (shown as Available)</span></label>
                         <div class="fieldDescription">
                             Channels outside your regions above are listed but not checked or sent to Jellyfin until you tick them in the Channels tab.
-                            The list of regions is on the Advanced tab.
+                            The list of regions is on the Sources tab.
                         </div>
                     </fieldset>
 
@@ -294,7 +324,7 @@
                         </div>
                         <div class="fieldDescription">
                             Checks run with the scheduled task "Refresh Pluto TV channels and check streams"
-                            (Dashboard &gt; Scheduled Tasks), at startup and every 6 hours. Hidden channels are still re-checked and come back automatically when they work again.
+                            (Dashboard &gt; Scheduled Tasks), at startup and every day at 3am. Hidden channels are still re-checked and come back automatically when they work again.
                         </div>
                     </fieldset>
                     <div class="ptv-save"><button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button></div>
@@ -403,6 +433,17 @@
 
             <!-- ============ Log ============ -->
             <div class="ptv-panel" data-panel="log">
+                <div class="ptv-card">
+                    <div class="ptv-kinds" id="kindFilters"></div>
+                    <div id="activity" class="ptv-activity"></div>
+                    <div class="ptv-bar" style="display:flex;flex-wrap:wrap;align-items:center;gap:.8em;margin-top:.6em">
+                        <label class="ptv-sub"><input id="actFollow" type="checkbox" checked /> Keep scrolled to the newest</label>
+                        <span id="actCount" class="ptv-sub"></span>
+                        <span style="flex:1"></span>
+                        <button id="btnCopyActivity" is="emby-button" type="button" class="raised"><span>Copy</span></button>
+                        <button id="btnClearActivity" is="emby-button" type="button" class="raised"><span>Clear</span></button>
+                    </div>
+                </div>
                 <fieldset class="verticalSection">
                     <legend>Last run</legend>
                     <pre id="runSummary" class="ptv-log" style="margin:0"></pre>
@@ -442,11 +483,93 @@
             }
             function setMessage(id, text) { el(id).textContent = text || ''; }
 
+            // ---------- advanced tabs ----------
+            function setAdvanced(on) {
+                page.classList.toggle('ptv-show-adv', on);
+                el('advLabel').textContent = on ? 'Hide advanced' : 'Show advanced';
+                try { localStorage.setItem('ptvAdvanced', on ? '1' : '0'); } catch (e) { }
+                var active = page.querySelector('.ptv-tab.active');
+                if (!on && active && active.classList.contains('ptv-adv')) { showTab('channels'); }
+            }
+            el('btnAdvanced').addEventListener('click', function () { setAdvanced(!page.classList.contains('ptv-show-adv')); });
+
+            // ---------- activity log ----------
+            var KINDS = [
+                { k: 'Stream', label: 'Streams', color: '#42a5f5' }, { k: 'Ad', label: 'Ad breaks', color: '#ce93d8' },
+                { k: 'Join', label: 'Stitching', color: '#b39ddb' }, { k: 'Silence', label: 'Silence fill', color: '#ffca28' },
+                { k: 'Refresh', label: 'Refresh', color: '#66bb6a' }, { k: 'Setup', label: 'Setup', color: '#26c6da' },
+                { k: 'Info', label: 'Info', color: '#9aa0a6' }, { k: 'Warning', label: 'Warnings', color: '#ffb74d' },
+                { k: 'Error', label: 'Errors', color: '#ff8a80' }
+            ];
+            var hiddenKinds = {};
+            var actLines = [], actLast = 0, actPoll = null, ACT_MAX = 1000;
+            function pad(n) { return (n < 10 ? '0' : '') + n; }
+            function stamp(iso) {
+                var d = new Date(iso);
+                return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+            }
+            function actRow(e) {
+                var row = document.createElement('div');
+                row.className = 'ptv-act ' + e.Kind;
+                row.setAttribute('data-kind', e.Kind);
+                if (hiddenKinds[e.Kind]) { row.style.display = 'none'; }
+                [['t', stamp(e.Time)], ['k', e.Kind], ['c', e.Channel || ''], ['m', e.Message]].forEach(function (p) {
+                    var sp = document.createElement('span'); sp.className = p[0]; sp.textContent = p[1]; row.appendChild(sp);
+                });
+                if (e.Channel) { row.children[2].title = e.Channel; }
+                return row;
+            }
+            function buildKindFilters() {
+                var box = el('kindFilters');
+                box.innerHTML = '';
+                KINDS.forEach(function (x) {
+                    var b = document.createElement('button');
+                    b.type = 'button'; b.className = 'ptv-kind' + (hiddenKinds[x.k] ? ' off' : '');
+                    var dot = document.createElement('i'); dot.style.background = x.color; b.appendChild(dot);
+                    b.appendChild(document.createTextNode(x.label));
+                    b.title = 'Show or hide ' + x.label.toLowerCase();
+                    b.addEventListener('click', function () {
+                        hiddenKinds[x.k] = !hiddenKinds[x.k];
+                        b.classList.toggle('off', !!hiddenKinds[x.k]);
+                        [].forEach.call(el('activity').querySelectorAll('[data-kind="' + x.k + '"]'), function (r) { r.style.display = hiddenKinds[x.k] ? 'none' : ''; });
+                    });
+                    box.appendChild(b);
+                });
+            }
+            function renderActivityCount() {
+                el('actCount').textContent = actLines.length + ' entr' + (actLines.length === 1 ? 'y' : 'ies') + ' (the last ' + ACT_MAX + ' are kept)';
+            }
+            function pollActivity() {
+                return api('PlutoTV/Activity?after=' + actLast).then(function (list) {
+                    if (!list || !list.length) { renderActivityCount(); return; }
+                    var box = el('activity');
+                    var frag = document.createDocumentFragment();
+                    list.forEach(function (e) { actLast = Math.max(actLast, e.Id); actLines.push(e); frag.appendChild(actRow(e)); });
+                    box.appendChild(frag);
+                    while (actLines.length > ACT_MAX) { actLines.shift(); box.removeChild(box.firstChild); }
+                    if (el('actFollow').checked) { box.scrollTop = box.scrollHeight; }
+                    renderActivityCount();
+                }, function () { });
+            }
+            function startActivity() {
+                if (!actPoll) { pollActivity(); actPoll = setInterval(pollActivity, 2000); }
+            }
+            function stopActivity() { if (actPoll) { clearInterval(actPoll); actPoll = null; } }
+            el('btnClearActivity').addEventListener('click', function () {
+                api('PlutoTV/Activity/Clear', 'POST').then(function () { actLines = []; el('activity').innerHTML = ''; renderActivityCount(); });
+            });
+            el('btnCopyActivity').addEventListener('click', function () {
+                var text = actLines.map(function (e) { return stamp(e.Time) + '  ' + e.Kind + '  ' + (e.Channel ? e.Channel + '  ' : '') + e.Message; }).join('\n');
+                if (navigator.clipboard) { navigator.clipboard.writeText(text); }
+            });
+            buildKindFilters();
+
             // ---------- tabs ----------
             function showTab(name) {
                 [].forEach.call(page.querySelectorAll('.ptv-tab'), function (t) { t.classList.toggle('active', t.getAttribute('data-tab') === name); });
                 [].forEach.call(page.querySelectorAll('.ptv-panel'), function (p) { p.classList.toggle('active', p.getAttribute('data-panel') === name); });
                 try { sessionStorage.setItem('ptvTab', name); } catch (e) { }
+                if (name === 'log') { startActivity(); } else { stopActivity(); }
             }
             [].forEach.call(page.querySelectorAll('.ptv-tab'), function (t) {
                 t.addEventListener('click', function () { showTab(t.getAttribute('data-tab')); });
@@ -700,7 +823,7 @@
             // ---------- settings ----------
             var sourceFields = ['KnownRegions', 'BootUrl', 'BootParameters', 'ChannelsUrl', 'GuideChannelsUrl', 'CategoriesUrl', 'StreamTemplate', 'UserAgent'];
             var textFields = ['Regions', 'ServerBaseUrl', 'GroupBy', 'VideoMode', 'ExcludeGroups', 'ExcludeChannels', 'CategoryRules'].concat(sourceFields);
-            var numFields = { GuideHours: 24, FailureThreshold: 2, CheckConcurrency: 4 };
+            var numFields = { GuideHours: 48, FailureThreshold: 2, CheckConcurrency: 4 };
             var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions', 'RefreshJellyfinGuide', 'CaptureStreams'];
 
             function loadConfig() {
@@ -766,13 +889,16 @@
             });
 
             page.addEventListener('pageshow', function () {
-                var tab = 'channels';
-                try { tab = sessionStorage.getItem('ptvTab') || 'channels'; } catch (e) { }
+                var tab = 'channels', adv = false;
+                try { tab = sessionStorage.getItem('ptvTab') || 'channels'; adv = localStorage.getItem('ptvAdvanced') === '1'; } catch (e) { }
+                setAdvanced(adv);
+                if (!adv && ['lineup', 'health', 'livetv', 'sources'].indexOf(tab) >= 0) { tab = 'channels'; }
                 showTab(tab);
                 loadConfig();
             });
             page.addEventListener('pagehide', function () {
                 if (poll) { clearInterval(poll); poll = null; }
+                stopActivity();
             });
         })();
     </script>

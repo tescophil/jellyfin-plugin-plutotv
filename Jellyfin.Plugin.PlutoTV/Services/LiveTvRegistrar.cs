@@ -57,6 +57,7 @@ public class LiveTvRegistrar
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Could not add Pluto TV to Jellyfin's Live TV settings");
+                Activity.Add(ActivityKind.Error, "Could not add Pluto TV to Live TV: " + ex.Message);
             }
         }
     }
@@ -98,12 +99,14 @@ public class LiveTvRegistrar
             allTuners.Add(tuner);
             changed = true;
             _logger.LogInformation("Added the Pluto TV tuner to Live TV: {Url}", Redact(tuner.Url));
+            Activity.Add(ActivityKind.Setup, "Added the Pluto TV tuner to Live TV: " + Redact(tuner.Url));
         }
         else if (!UrlOk(tuner.Url, PlaylistPath, key, cfg))
         {
             tuner.Url = $"{BaseUrl()}{PlaylistPath}?key={key}";
             changed = true;
             _logger.LogInformation("Updated the Pluto TV tuner address in Live TV: {Url}", Redact(tuner.Url));
+            Activity.Add(ActivityKind.Setup, "Updated the Pluto TV tuner address in Live TV: " + Redact(tuner.Url));
         }
 
         // The guide lives on the same address as the playlist.
@@ -126,6 +129,7 @@ public class LiveTvRegistrar
             allListings.Add(listing);
             changed = true;
             _logger.LogInformation("Added the Pluto TV guide to Live TV");
+            Activity.Add(ActivityKind.Setup, "Added the Pluto TV guide to Live TV");
         }
         else if (!UrlOk(listing.Path, GuidePath, key, cfg)
                  || !listing.Path!.StartsWith(baseOfTuner + GuidePath, StringComparison.OrdinalIgnoreCase))

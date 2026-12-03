@@ -2,6 +2,9 @@
 
 Everything is under **Dashboard > Plugins > Pluto TV**. The **Save** button on any settings tab saves all of them.
 
+Only the **Channels** and **Log** tabs show at first. **Show advanced** (at the right of the tab bar) adds the
+Lineup, Stream checks, Playback and Sources tabs; the browser remembers your choice.
+
 ## Channels tab
 
 The day-to-day view. It is a table of every channel Pluto lists.
@@ -27,7 +30,7 @@ The day-to-day view. It is a table of every channel Pluto lists.
 | Setting | What it does |
 | --- | --- |
 | Your regions | One per line: `code` or `code,ip-address`. These regions are always fetched and their channels are ticked by default. `local` uses the server's own location. For another country use an IP address located there, for example `gb,81.2.69.142`. |
-| Hours of guide data | How much guide data to fetch for ticked channels (1-72). |
+| Hours of guide data | How much guide data to fetch for ticked channels (1-72, default 48). |
 | Also list the channels of every known region | Fetches the other regions too, so you can see and tick their channels (shown as *Available*). Switch off to fetch only your own regions. The list of regions is on the *Advanced* tab. |
 | Group channels by | Category (Movies, Sports, Kids...) or region. |
 | Use Pluto's own category lists | Replaces the per-channel category with Pluto's category lists. Recommended. |
@@ -45,7 +48,7 @@ The day-to-day view. It is a table of every channel Pluto lists.
 | Channels checked at once | Default 4. Raise carefully; Pluto may rate-limit. |
 | Also run ffmpeg on each stream | Experimental. Currently fails on Pluto's encrypted streams. Leave off. |
 
-## Advanced tab
+## Sources tab
 
 Where the data comes from, plus connection and troubleshooting options. Leave a field blank to use the built-in default (shown in grey).
 
@@ -91,5 +94,11 @@ schedule of your own for Refresh Guide Data.
 
 ## Log tab
 
-The last run's summary (counts, category result, region errors), the most common failure reasons, and raw
+**Activity**: a live, timestamped list of what the plugin is doing, newest at the bottom, colour-coded by kind:
+streams starting, stopping and restarting, ad breaks, stitching (each join between programme and ad pieces, with
+how far sound and picture had to be moved), silence fills for pieces with no sound, refreshes, Live TV setup,
+warnings and errors. Click a kind above the list to hide or show it. The last 1000 entries are kept in memory (they
+start empty when Jellyfin restarts). **Copy** puts the list on the clipboard; **Clear** empties it.
+
+Below it, the last run's summary (counts, category result, region errors), the most common failure reasons, and raw
 **diagnostic samples** from a few failing channels (tokens removed). Include these when you report a problem.

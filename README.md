@@ -27,7 +27,7 @@ file, which you then import into Jellyfin by hand. Everything happens inside Jel
   - **Copy as it is** (default): the picture passes through untouched, almost no CPU.
   - **Re-encode everything to 720p**: one fixed picture size for every channel, moderate CPU.
   - **Re-encode everything to 1080p**: the same at full HD, the most CPU.
-- **Health checks.** A scheduled task (at startup and every 6 hours) downloads and decrypts the start of each
+- **Health checks.** A scheduled task (at startup and every day at 3am) downloads and decrypts the start of each
   channel's newest video segment and confirms a real video stream is flowing. Channels that keep failing are hidden
   and re-checked every run, so they come back on their own when they start working.
 - **All regions, your choice of channels.** It lists the channels of every known Pluto region, but only the ones

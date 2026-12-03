@@ -131,6 +131,7 @@ public class StreamRemuxer
         if (video.Encoder != "copy")
         {
             _logger.LogInformation("Pluto stream {Channel}: re-encoding video to {Mode} with {Encoder}", label, video.Mode, video.Encoder);
+            Activity.Add(ActivityKind.Stream, $"Re-encoding video to {video.Mode} with {video.Encoder}", label);
         }
 
         for (var attempt = 0; !ct.IsCancellationRequested; attempt++)
@@ -143,6 +144,7 @@ public class StreamRemuxer
             catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
             {
                 _logger.LogWarning(ex, "Could not open a Pluto session for {Channel}", label);
+                Activity.Add(ActivityKind.Error, "Could not open a Pluto session: " + ex.Message, label);
                 return;
             }
 
@@ -159,6 +161,7 @@ public class StreamRemuxer
                 sent,
                 exitCode,
                 errors.Length == 0 ? string.Empty : ": " + HealthChecker.Sanitize(errors.Length > 600 ? errors[^600..] : errors));
+            Activity.Add(ActivityKind.Warning, FormattableString.Invariant($"ffmpeg stopped after {sent:0.0}s (exit {exitCode}); restarting on a fresh session"), label);
 
             // The next ffmpeg's first frame lands one frame after this one's last.
             offset += sent + (1 / 30.0);
@@ -169,11 +172,13 @@ public class StreamRemuxer
                 video = PlanVideo(true);
                 _logger.LogWarning(
                     "Pluto stream for {Channel}: the hardware encoder failed; re-encoding with {Encoder} instead", label, video.Encoder);
+                Activity.Add(ActivityKind.Warning, $"Hardware encoder failed; using {video.Encoder} instead", label);
             }
 
             if (quickFailures >= 5)
             {
                 _logger.LogError("Pluto stream for {Channel} keeps failing; giving up", label);
+                Activity.Add(ActivityKind.Error, "Stream keeps failing; giving up", label);
                 break;
             }
 
@@ -192,6 +197,7 @@ public class StreamRemuxer
         }
 
         _logger.LogInformation("Pluto stream stopped for {Channel}", label);
+        Activity.Add(ActivityKind.Stream, "Stream stopped", label);
     }
 
     /// <summary>Runs one ffmpeg. Returns the seconds of media it sent, its exit code and any error lines.</summary>
@@ -216,6 +222,9 @@ public class StreamRemuxer
         proc.Start();
         _logger.LogInformation(
             "Pluto stream started for {Channel} (ffmpeg pid {Pid}, offset {Offset:0.0}s)", label, proc.Id, offset);
+        Activity.Add(ActivityKind.Stream, offset > 0
+            ? FormattableString.Invariant($"ffmpeg restarted (pid {proc.Id}), carrying on from {offset:0.0}s")
+            : $"Stream started (ffmpeg pid {proc.Id})", label);
 
         // Follow Pluto's playlist and feed the segments to ffmpeg. When the playlist ends or fails, ffmpeg's input
         // closes, it finishes and exits, and the caller starts over on a fresh session.
@@ -302,6 +311,7 @@ public class StreamRemuxer
                     Volatile.Write(ref stalled, true);
                     _logger.LogWarning(
                         "Pluto stream for {Channel}: no data from ffmpeg for {Seconds}s", label, (int)limit.TotalSeconds);
+                    Activity.Add(ActivityKind.Warning, $"Watchdog: no data from ffmpeg for {(int)limit.TotalSeconds}s; restarting it", label);
                     try
                     {
                         proc.Kill(true);

@@ -83,5 +83,6 @@ public class GuideRefresher
 
         _taskManager.QueueScheduledTask(worker.ScheduledTask, new TaskOptions());
         _logger.LogInformation("Asked Jellyfin to refresh its Live TV guide with the new Pluto TV data");
+        Activity.Add(ActivityKind.Refresh, "Asked Jellyfin to refresh its Live TV guide");
     }
 }

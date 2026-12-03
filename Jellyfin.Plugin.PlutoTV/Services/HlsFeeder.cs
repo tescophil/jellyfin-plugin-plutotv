@@ -98,6 +98,7 @@ public sealed partial class HlsFeeder
                 if (++playlistFailures >= 3)
                 {
                     _logger.LogWarning("Pluto stream {Channel}: playlist unreadable ({Error}); stopping", _label, ex.Message);
+                    Activity.Add(ActivityKind.Warning, "Playlist unreadable; starting over", _label);
                     return;
                 }
 
@@ -129,6 +130,7 @@ public sealed partial class HlsFeeder
                     _logger.LogInformation(
                         "Pluto stream {Channel}: {What} at segment {Seq} ({Uri})",
                         _label, isAd ? "ad break starts" : "programme resumes", seg.Sequence, Short(seg.Uri));
+                    Activity.Add(ActivityKind.Ad, isAd ? "Ad break starts" : "Programme resumes", _label);
                 }
 
                 if (data == null)
@@ -174,6 +176,12 @@ public sealed partial class HlsFeeder
                     {
                         _logger.LogInformation(
                             "Pluto stream {Channel}: segment {Seq} has no sound; filling with silence", _label, seg.Sequence);
+                        Activity.Add(ActivityKind.Silence, $"Segment {seg.Sequence} has no sound; filling with silence", _label);
+                    }
+
+                    if (silence <= 0 && _filling)
+                    {
+                        Activity.Add(ActivityKind.Silence, "Sound is back", _label);
                     }
 
                     _filling = silence > 0;
@@ -183,6 +191,7 @@ public sealed partial class HlsFeeder
                         _logger.Log(
                             Math.Abs(remapper.LastJoinSkew) >= 0.5 ? LogLevel.Information : LogLevel.Debug,
                             "Pluto stream {Channel}: segment {Seq}: {Join}", _label, seg.Sequence, join);
+                        Activity.Add(ActivityKind.Join, "Stitched next piece: " + join, _label);
                     }
                     else if (_inAd || remapper.Realignments > 0)
                     {
@@ -199,6 +208,7 @@ public sealed partial class HlsFeeder
             if (list.Ended)
             {
                 _logger.LogInformation("Pluto stream {Channel}: playlist ended", _label);
+                Activity.Add(ActivityKind.Warning, "Pluto's playlist ended", _label);
                 return;
             }
 
@@ -232,6 +242,7 @@ public sealed partial class HlsFeeder
             if (audio != null)
             {
                 _logger.LogInformation("Pluto stream {Channel}: sound is a separate track; following both", _label);
+                Activity.Add(ActivityKind.Stream, "Sound is a separate track; following both", _label);
             }
 
             text = await GetTextAsync(url, ct).ConfigureAwait(false);
@@ -482,6 +493,7 @@ public sealed partial class HlsFeeder
                 {
                     _logger.LogWarning(
                         "Pluto stream {Channel}: skipping a segment ({Error})", _label, HealthChecker.Sanitize(ex.Message));
+                    Activity.Add(ActivityKind.Warning, "Skipping a segment: " + HealthChecker.Sanitize(ex.Message), _label);
                 }
             }
         }

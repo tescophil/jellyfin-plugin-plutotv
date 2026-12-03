@@ -3,7 +3,7 @@
 ## Day to day
 
 Nothing. The scheduled task **Refresh Pluto TV channels and check streams** (Dashboard > Scheduled Tasks > Live TV)
-runs at Jellyfin startup and every 6 hours. It re-fetches channels and guide data and re-checks every ticked
+runs at Jellyfin startup and every day at 3am. It re-fetches channels and guide data and re-checks every ticked
 channel. Hidden channels are checked again each run and return on their own when they work.
 
 Jellyfin itself refreshes Live TV guide data on its own schedule. After you change the lineup, run
@@ -51,7 +51,7 @@ connection problem, does not hide anything, and says so. Check the server can re
 *Channels checked at once* value. Pluto can also block some server IP ranges (for example certain cloud hosts).
 
 **A region says it failed.**
-The IP address used for that region may no longer map to that country. Replace it on the Advanced tab
+The IP address used for that region may no longer map to that country. Replace it on the Sources tab
 (use **Test saved sources**). Your other regions keep their previous channel list.
 
 **Channels have no guide data.**
@@ -69,7 +69,7 @@ Some clients are fussy about Pluto's encrypted HLS streams, particularly ones th
 Try another client, and report the client name and the channel in an issue.
 
 **Everything stopped working at once.**
-Pluto may have changed its web addresses. Use **Test saved sources** on the Advanced tab; it shows which
+Pluto may have changed its web addresses. Use **Test saved sources** on the Sources tab; it shows which
 step fails (session, channel list or categories). If the addresses changed you can enter the new ones there;
 if the response format changed, the plugin needs an update.
 

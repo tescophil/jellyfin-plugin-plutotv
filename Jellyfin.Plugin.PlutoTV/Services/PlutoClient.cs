@@ -251,6 +251,7 @@ public class PlutoClient
         }
 
         _logger.LogInformation("Pluto region {Region}: {Count} channels", region.Code, channels.Count);
+        Activity.Add(ActivityKind.Refresh, $"Region {region.Code}: {channels.Count} channels");
         return channels;
     }
 

@@ -111,7 +111,7 @@ public class PluginConfiguration : BasePluginConfiguration
     public string ExcludeChannels { get; set; } = string.Empty;
 
     /// <summary>How many hours of guide data to fetch.</summary>
-    public int GuideHours { get; set; } = 24;
+    public int GuideHours { get; set; } = 48;
 
     public bool HealthChecksEnabled { get; set; } = true;
 
@@ -132,4 +132,7 @@ public class PluginConfiguration : BasePluginConfiguration
     public string RegisteredTunerId { get; set; } = string.Empty;
 
     public string RegisteredListingId { get; set; } = string.Empty;
+
+    /// <summary>Which one-off settings upgrades have run (1 = 1.1.4: 48 hours of guide, daily 3am refresh).</summary>
+    public int SettingsVersion { get; set; }
 }

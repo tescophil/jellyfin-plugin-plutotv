@@ -247,6 +247,7 @@ public class PlutoController : ControllerBase
                 {
                     _logger.LogInformation(
                         "Pluto stream for {Channel}: no one is watching this channel and nothing is recording; stopping it", name);
+                    Activity.Add(ActivityKind.Stream, "Nobody is watching or recording; stopping", name);
                     await stream.CancelAsync().ConfigureAwait(false);
                     return;
                 }
@@ -287,6 +288,20 @@ public class PlutoController : ControllerBase
     }
 
     // ---- admin endpoints (settings page) ----
+
+    /// <summary>The plugin's activity log (last 1000 entries), newer than <paramref name="after"/>.</summary>
+    [HttpGet("Activity")]
+    [Authorize(Policy = "RequiresElevation")]
+    public IActionResult GetActivity([FromQuery] long after = 0) =>
+        Ok(Activity.Since(after).Select(e => new { e.Id, e.Time, Kind = e.Kind.ToString(), e.Channel, e.Message }));
+
+    [HttpPost("Activity/Clear")]
+    [Authorize(Policy = "RequiresElevation")]
+    public IActionResult ClearActivity()
+    {
+        Activity.Clear();
+        return Ok();
+    }
 
     [HttpGet("Defaults")]
     [Authorize(Policy = "RequiresElevation")]

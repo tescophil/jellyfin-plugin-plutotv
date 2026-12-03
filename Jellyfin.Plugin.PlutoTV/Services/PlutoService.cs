@@ -83,6 +83,7 @@ public class PlutoService
 
         try
         {
+            Activity.Add(ActivityKind.Refresh, runHealthChecks ? "Refresh started: fetching channels and checking streams" : "Refresh started: fetching channels");
             progress = new Tee(this, progress);
             progress.Report(0);
             Phase = "Fetching channels and guide";
@@ -124,6 +125,7 @@ public class PlutoService
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     _logger.LogWarning(ex, "Could not fetch Pluto channels for region {Region}", region.Code);
+                    Activity.Add(ActivityKind.Error, $"Could not fetch channels for region {region.Code}: {ex.Message}");
                     var failLine = $"Region '{region.Code}' failed: {ex.Message}";
                     run.Note = run.Note == null ? failLine : run.Note + "; " + failLine;
                 }
@@ -162,6 +164,7 @@ public class PlutoService
             _logger.LogInformation(
                 "Pluto refresh done: {Channels} channels, {Checked} checked, {Failed} failing",
                 run.Channels, run.Checked, run.Failed);
+            Activity.Add(ActivityKind.Refresh, $"Refresh finished: {run.Channels} channels, {run.Checked} checked, {run.Failed} failing");
         }
         finally
         {
