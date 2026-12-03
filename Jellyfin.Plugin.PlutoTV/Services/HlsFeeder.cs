@@ -21,6 +21,7 @@ public sealed partial class HlsFeeder
     private bool _filling;
     private string? _audioUrl;
     private Playlist? _audioList;
+    private long _audioNext = long.MinValue;
 
     /// <param name="captureDir">When set, every decrypted segment, playlist and a per-segment log are saved here
     /// for troubleshooting.</param>
@@ -138,19 +139,17 @@ public sealed partial class HlsFeeder
 
                 // The matching piece of the separate sound track, if the channel has one: same media sequence.
                 byte[]? audioData = null;
-                var audioSeg = _audioList?.Segments.FirstOrDefault(a => a.Sequence == seg.Sequence);
-                for (var tries = 0; audioSeg == null && _audioUrl != null && tries < 3
-                     && (_audioList == null || _audioList.Segments.Count == 0 || _audioList.Segments[^1].Sequence < seg.Sequence); tries++)
+                if (_audioUrl != null)
                 {
-                    // The sound playlist can lag the picture one by a segment: look again rather than fill with silence.
-                    await Task.Delay(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
-                    await RefreshAudioListAsync(ct).ConfigureAwait(false);
-                    audioSeg = _audioList?.Segments.FirstOrDefault(a => a.Sequence == seg.Sequence);
-                }
+                    var nextSeg = list.Segments.FirstOrDefault(s => s.Sequence == seg.Sequence + 1);
+                    for (var tries = 0; tries < 3 && !AudioCovers(seg); tries++)
+                    {
+                        // The sound playlist can lag the picture one by a segment: look again rather than fill with silence.
+                        await Task.Delay(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
+                        await RefreshAudioListAsync(ct).ConfigureAwait(false);
+                    }
 
-                if (audioSeg != null)
-                {
-                    audioData = await DownloadSegmentAsync(audioSeg, ct).ConfigureAwait(false);
+                    audioData = await DownloadAudioAsync(PickAudio(seg, nextSeg), ct).ConfigureAwait(false);
                 }
 
                 var silenceBefore = remapper.SilenceFilled;
@@ -242,6 +241,77 @@ public sealed partial class HlsFeeder
     }
 
 
+    // How far a sound segment's start may sit before its picture segment's and still belong to it.
+    private static readonly TimeSpan PairSlack = TimeSpan.FromSeconds(0.25);
+
+    private static bool Timed(Segment s) => s.Start != null;
+
+    /// <summary>True when the sound playlist already reaches past the end of <paramref name="video"/>.</summary>
+    private bool AudioCovers(Segment video)
+    {
+        if (_audioList == null || _audioList.Segments.Count == 0)
+        {
+            return false;
+        }
+
+        var last = _audioList.Segments[^1];
+        if (!Timed(video) || !Timed(last))
+        {
+            return last.Sequence >= video.Sequence;
+        }
+
+        return last.Piece > video.Piece
+               || (last.Piece == video.Piece && last.Start!.Value.AddSeconds(last.Duration) >= video.Start!.Value.AddSeconds(video.Duration) - PairSlack);
+    }
+
+    /// <summary>
+    /// The sound segments that go with <paramref name="video"/>. The two playlists don't always number their
+    /// segments alike (the sound one can split a segment in two at the end of a programme, and from then on its
+    /// numbers run one ahead), so they are paired by piece and by time when the playlists give times.
+    /// </summary>
+    private List<Segment> PickAudio(Segment video, Segment? nextVideo)
+    {
+        var all = _audioList?.Segments ?? new List<Segment>();
+        if (!Timed(video) || all.Count == 0 || !all.All(Timed))
+        {
+            return all.Where(a => a.Sequence == video.Sequence).ToList();
+        }
+
+        var from = video.Start!.Value - PairSlack;
+        var until = nextVideo is { Start: not null }
+            ? (nextVideo.Piece == video.Piece ? nextVideo.Start.Value - PairSlack : DateTimeOffset.MaxValue)
+            : video.Start.Value.AddSeconds(video.Duration) - PairSlack;
+        var picked = all
+            .Where(a => a.Sequence >= _audioNext && a.Piece == video.Piece && a.Start >= from && a.Start < until)
+            .OrderBy(a => a.Sequence)
+            .ToList();
+        if (picked.Count > 0)
+        {
+            _audioNext = picked[^1].Sequence + 1;
+        }
+
+        return picked;
+    }
+
+    private async Task<byte[]?> DownloadAudioAsync(List<Segment> segments, CancellationToken ct)
+    {
+        if (segments.Count == 0)
+        {
+            return null;
+        }
+
+        using var joined = new MemoryStream();
+        foreach (var seg in segments)
+        {
+            if (await DownloadSegmentAsync(seg, ct).ConfigureAwait(false) is { } part)
+            {
+                joined.Write(part);
+            }
+        }
+
+        return joined.Length == 0 ? null : joined.ToArray();
+    }
+
     private async Task RefreshAudioListAsync(CancellationToken ct)
     {
         if (_audioUrl == null)
@@ -311,6 +381,9 @@ public sealed partial class HlsFeeder
         Uri? keyUri = null;
         byte[]? iv = null;
         var discontinuity = false;
+        long piece = 0;
+        DateTimeOffset? start = null;
+        double duration = 0;
         var lines = text.Split('\n').Select(l => l.Trim()).ToList();
         var index = 0;
         foreach (var line in lines)
@@ -332,10 +405,25 @@ public sealed partial class HlsFeeder
                 var v = IvRx().Match(line);
                 iv = v.Success ? Convert.FromHexString(v.Groups[1].Value.PadLeft(32, '0')[^32..]) : null;
             }
-            else if (line.StartsWith("#EXT-X-DISCONTINUITY", StringComparison.Ordinal)
-                     && !line.StartsWith("#EXT-X-DISCONTINUITY-SEQUENCE", StringComparison.Ordinal))
+            else if (line.StartsWith("#EXT-X-DISCONTINUITY-SEQUENCE:", StringComparison.Ordinal))
+            {
+                long.TryParse(line.AsSpan(30), NumberStyles.Integer, CultureInfo.InvariantCulture, out piece);
+            }
+            else if (line.StartsWith("#EXT-X-DISCONTINUITY", StringComparison.Ordinal))
             {
                 discontinuity = true;
+                piece++;
+            }
+            else if (line.StartsWith("#EXT-X-PROGRAM-DATE-TIME:", StringComparison.Ordinal))
+            {
+                start = DateTimeOffset.TryParse(line.AsSpan(25), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t)
+                    ? t
+                    : null;
+            }
+            else if (line.StartsWith("#EXTINF:", StringComparison.Ordinal))
+            {
+                var comma = line.IndexOf(',');
+                double.TryParse(comma > 8 ? line.AsSpan(8, comma - 8) : line.AsSpan(8), NumberStyles.Float, CultureInfo.InvariantCulture, out duration);
             }
             else if (line.StartsWith("#EXT-X-ENDLIST", StringComparison.Ordinal))
             {
@@ -350,9 +438,14 @@ public sealed partial class HlsFeeder
                     Method = method,
                     KeyUri = keyUri,
                     Iv = iv,
-                    Discontinuity = discontinuity
+                    Discontinuity = discontinuity,
+                    Piece = piece,
+                    Start = start,
+                    Duration = duration
                 });
                 discontinuity = false;
+                start = start?.AddSeconds(duration);
+                duration = 0;
                 index++;
             }
         }
@@ -478,5 +571,13 @@ public sealed partial class HlsFeeder
 
         /// <summary>True when the playlist marks this segment as the start of a new piece (#EXT-X-DISCONTINUITY).</summary>
         public bool Discontinuity { get; init; }
+
+        /// <summary>Which piece (programme, ad...) the segment belongs to: the discontinuity sequence number.</summary>
+        public long Piece { get; init; }
+
+        /// <summary>Wall-clock start from #EXT-X-PROGRAM-DATE-TIME, when the playlist gives it.</summary>
+        public DateTimeOffset? Start { get; init; }
+
+        public double Duration { get; init; }
     }
 }
