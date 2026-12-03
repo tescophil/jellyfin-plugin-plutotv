@@ -18,6 +18,9 @@ file, which you then import into Jellyfin by hand. Everything happens inside Jel
 
 ## What it does
 
+- **One-click setup.** Install the plugin, restart Jellyfin and click **Refresh Channels**. The plugin adds its own
+  tuner and guide to Jellyfin's Live TV, checks your region's channels and loads them into the guide. No URLs to
+  copy, no tuner or guide provider to add by hand.
 - **Fetches channels and guide data itself** - no Docker container, no files to import.
 - **Stream links that never expire.** The playlist points back at the plugin, which opens a fresh Pluto session
   and fetches the real stream each time you tune in.
@@ -32,11 +35,15 @@ file, which you then import into Jellyfin by hand. Everything happens inside Jel
   and re-checked every run, so they come back on their own when they start working.
 - **All regions, your choice of channels.** It lists the channels of every known Pluto region, but only the ones
   you tick are checked and sent to Jellyfin. Your own region(s) are ticked by default.
-- **A proper channel manager** inside Jellyfin: sortable, filterable, paginated table with logos, status and
-  checkboxes (screenshots below).
+- **Channels listed A to Z**, without channel numbers, in the plugin and in Jellyfin's guide.
+- **A proper channel manager** inside Jellyfin: searchable, sortable, filterable table with logos, descriptions,
+  status and checkboxes, and totals you can click to filter (screenshots below).
+- **A live activity log** on the Log tab: timestamped and colour-coded, it shows streams starting and stopping, ad
+  breaks, stitching between pieces, silence fills, refreshes and every channel that fails its check.
+- **A simple settings page.** Only Channels and Log show by default; **Show advanced** reveals the lineup, stream
+  check, playback and data source settings.
 - **Better categories** (Movies, Kids, Sports...) from Pluto's own lists, plus manual overrides.
 - **Generated icons** with the channel name for channels that have no logo.
-- **No setup in Live TV**: the plugin adds its own M3U tuner and XMLTV guide to Jellyfin when it starts.
 - **Configurable data sources**, in case Pluto changes its web addresses.
 
 | Working channels (default view) | Every channel, with the Available ones greyed out |
@@ -131,12 +138,16 @@ The simplest way is to add the plugin repository to Jellyfin:
 
 Manual install and building from source are covered in [docs/installation.md](docs/installation.md).
 
-## Quick start
+## Quick start (one click)
 
-1. Install the plugin and restart Jellyfin. The plugin adds its tuner and guide to Live TV by itself.
-2. **Dashboard > Plugins > Pluto TV**, **Channels** tab: click **Refresh Channels**. The first run takes a few
-   minutes; when it finishes, the channels for your region appear in Live TV and the guide.
-3. Optional: on the **Lineup** tab pick other regions, or tick extra channels on the **Channels** tab, and refresh again.
+1. Install the plugin and restart Jellyfin. The plugin adds its tuner and guide to Live TV by itself; the badge at
+   the top of its page says *Added to Live TV*.
+2. **Dashboard > Plugins > Pluto TV**: click **Refresh Channels**. The first run takes a few minutes; when it
+   finishes, the channels for your region appear in Live TV and the guide.
+
+That's it. Optionally, tick extra channels from other regions on the Channels tab, or use **Show advanced** to
+change regions and other settings, then refresh again. If you used a Docker scraper or a stream proxy for Pluto
+before, remove its tuner and guide entries so channels don't appear twice.
 
 ## Documentation
 
