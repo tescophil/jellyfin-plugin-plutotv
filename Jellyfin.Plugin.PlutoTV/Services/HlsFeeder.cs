@@ -264,7 +264,12 @@ public sealed partial class HlsFeeder
         }
     }
 
-    private async Task<string> GetTextAsync(string url, CancellationToken ct)
+    private async Task<string> GetTextAsync(string url, CancellationToken ct) =>
+        (await GetTextAndUriAsync(url, ct).ConfigureAwait(false)).Text;
+
+    /// <summary>The playlist text and the address it finally came from, after any redirect, which relative
+    /// addresses inside it are resolved against.</summary>
+    private async Task<(string Text, string Url)> GetTextAndUriAsync(string url, CancellationToken ct)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(15));
@@ -272,14 +277,16 @@ public sealed partial class HlsFeeder
         req.Headers.TryAddWithoutValidation("User-Agent", PlutoClient.UserAgent);
         using var resp = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
-        return await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+        var text = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+        return (text, resp.RequestMessage?.RequestUri?.ToString() ?? url);
     }
 
     private async Task<Playlist> LoadPlaylistAsync(string url, CancellationToken ct)
     {
-        var text = await GetTextAsync(url, ct).ConfigureAwait(false);
+        var (text, finalUrl) = await GetTextAndUriAsync(url, ct).ConfigureAwait(false);
         if (text.Contains("#EXT-X-STREAM-INF", StringComparison.Ordinal))
         {
+            url = finalUrl;
             // A master playlist: follow its highest-bandwidth variant from now on, and its separate sound track
             // if the channel has one.
             Capture("playlists.txt", System.Text.Encoding.UTF8.GetBytes($"==== {DateTime.UtcNow:O} MASTER {Short(new Uri(url))}\n{text}\n"));
