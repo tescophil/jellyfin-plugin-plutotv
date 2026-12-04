@@ -142,6 +142,11 @@
         @media (max-width: 700px) {
             #PlutoConfigPage .ptv-chip { margin-left: 0; }
             #PlutoConfigPage .ptv-col-wide { display: none; }
+            /* Narrow screens: time, kind and channel on one line, the message on its own full-width line under them. */
+            #PlutoConfigPage .ptv-act { flex-wrap: wrap; gap: 0 .7em; padding: .35em .6em; border-bottom: 1px solid rgba(128,128,128,.12); }
+            #PlutoConfigPage .ptv-act .k { width: auto; }
+            #PlutoConfigPage .ptv-act .c { flex: 1 1 0; width: auto; max-width: none; min-width: 0; }
+            #PlutoConfigPage .ptv-act .m { flex: 0 0 100%; min-width: 0; }
         }
     </style>
     <div data-role="content">
