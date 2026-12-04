@@ -4,7 +4,7 @@ A Jellyfin plugin that puts [Pluto TV](https://pluto.tv)'s free live channels in
 **checks that each channel is really streaming video** before it shows up.
 
 It replaces the usual workaround of running a separate scraper and/or stream proxy. Just install the plugin,
-restart Jellyfin, click **Refresh channels and check streams now** on the plugin's home page and you're done.
+restart Jellyfin, click **Refresh Channels** on the plugin's home page and you're done.
 
 ![Pluto TV channels in the Jellyfin guide](docs/images/jellyfin-guide.png)
 
