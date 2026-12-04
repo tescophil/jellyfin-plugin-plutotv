@@ -324,8 +324,11 @@ public class StreamRemuxer
 
                 // ffmpeg has had no new input for as long as it has sent nothing: the plugin is waiting on Pluto, not
                 // ffmpeg stuck. Give Pluto longer before starting over.
+                // A feeder blocked writing to ffmpeg means ffmpeg stopped reading: that is ffmpeg stuck, not Pluto.
                 var noInputFor = now - feeder.LastInput;
-                if (noInputFor >= quietFor - 2000 && noInputFor < PlutoWaitTimeout.TotalMilliseconds)
+                var waitingOnPluto = noInputFor >= quietFor - 2000
+                    && !feeder.Stage.StartsWith("writing", StringComparison.Ordinal);
+                if (waitingOnPluto && noInputFor < PlutoWaitTimeout.TotalMilliseconds)
                 {
                     if (!waitingNoted)
                     {
@@ -340,9 +343,9 @@ public class StreamRemuxer
                 }
 
                 Volatile.Write(ref stalled, true);
-                var why = noInputFor >= quietFor - 2000
+                var why = waitingOnPluto
                     ? $"no new data from Pluto for {noInputFor / 1000}s while {feeder.Stage}"
-                    : $"no data from ffmpeg for {quietFor / 1000}s although it had input {noInputFor / 1000}s ago";
+                    : $"no data from ffmpeg for {quietFor / 1000}s (plugin last fed it {noInputFor / 1000}s ago, now {feeder.Stage})";
                 _logger.LogWarning("Pluto stream for {Channel}: {Why}; restarting it", label, why);
                 Activity.Add(ActivityKind.Warning, $"Watchdog: {why}; restarting it", label);
                 try
