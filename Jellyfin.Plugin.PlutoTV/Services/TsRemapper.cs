@@ -128,14 +128,16 @@ public sealed class TsRemapper
     }
 
     /// <summary>
-    /// True when the segment's programme table lists a sound track. Some Pluto ads (the ones packaged on the fly
-    /// from MP4, marked <c>id3(p=clik...)</c>) come with picture only on some quality levels.
+    /// True when the segment really carries sound: its programme table lists a sound track and that track has at
+    /// least one timestamped packet. Some Pluto ads come with picture only, either with no sound track at all (the
+    /// ones packaged on the fly from MP4, marked <c>id3(p=clik...)</c>) or with a sound track that holds nothing.
     /// </summary>
     public static bool HasAudioTrack(ReadOnlySpan<byte> segment)
     {
         var probe = new TsRemapper();
         var packet = new byte[PacketSize];
         segment = FromSync(segment);
+        var tableRead = false;
         for (var at = 0; at + PacketSize <= segment.Length; at += PacketSize)
         {
             if (segment[at] != 0x47)
@@ -152,10 +154,18 @@ public sealed class TsRemapper
             else if (pid == probe._srcPmtPid)
             {
                 probe.ReadPmt(packet);
-                if (probe._srcVideoPid >= 0 || probe._srcAudioPid >= 0)
+                if (!tableRead && (probe._srcVideoPid >= 0 || probe._srcAudioPid >= 0))
                 {
-                    return probe._srcAudioPid >= 0;
+                    tableRead = true;
+                    if (probe._srcAudioPid < 0)
+                    {
+                        return false;
+                    }
                 }
+            }
+            else if (pid == probe._srcAudioPid && (packet[1] & 0x40) != 0 && TryReadPts(packet, out _))
+            {
+                return true;
             }
         }
 

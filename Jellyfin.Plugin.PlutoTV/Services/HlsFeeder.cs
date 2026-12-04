@@ -217,7 +217,8 @@ public sealed partial class HlsFeeder
                     if (silence > 0 && !_filling)
                     {
                         _logger.LogInformation(
-                            "Pluto stream {Channel}: segment {Seq} has no sound; filling with silence", _label, seg.Sequence);
+                            "Pluto stream {Channel}: segment {Seq} has no sound; filling with silence (sound track in segment: {HasTrack}, other quality levels: {Levels}, separate sound: {Separate})",
+                            _label, seg.Sequence, TsRemapper.HasAudioTrack(data), _otherVariants.Count, _audioUrl != null);
                         Activity.Add(ActivityKind.Silence, $"Segment {seg.Sequence} has no sound; filling with silence", _label);
                     }
 
@@ -289,6 +290,9 @@ public sealed partial class HlsFeeder
                 .Where(v => !string.Equals(v, variant, StringComparison.Ordinal))
                 .ToList();
             _audioUrl = audio;
+            _logger.LogInformation(
+                "Pluto stream {Channel}: following {Variant}; {Count} other quality levels kept for ads without sound",
+                _label, Short(new Uri(url)), _otherVariants.Count);
             if (audio != null)
             {
                 _logger.LogInformation("Pluto stream {Channel}: sound is a separate track; following both", _label);
@@ -523,7 +527,9 @@ public sealed partial class HlsFeeder
         {
             _soundMissing = true;
             _logger.LogInformation(
-                "Pluto stream {Channel}: segment {Seq} has no sound on any quality level; filling with silence", _label, seg.Sequence);
+                "Pluto stream {Channel}: segment {Seq} has no sound on any of {Count} other quality levels; filling with silence",
+                _label, seg.Sequence, candidates.Count);
+            Activity.Add(ActivityKind.Silence, $"Segment {seg.Sequence}: no sound on {candidates.Count} other quality levels either", _label);
         }
         else
         {
