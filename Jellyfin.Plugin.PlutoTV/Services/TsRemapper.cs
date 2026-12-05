@@ -172,6 +172,41 @@ public sealed class TsRemapper
         return false;
     }
 
+    /// <summary>The segment's earliest video timestamp among its first few frames (90 kHz), or null.</summary>
+    public static long? FirstVideoPts(ReadOnlySpan<byte> segment)
+    {
+        var probe = new TsRemapper();
+        var packet = new byte[PacketSize];
+        segment = FromSync(segment);
+        long? v0 = null;
+        var seen = 0;
+        for (var at = 0; at + PacketSize <= segment.Length && seen < 8; at += PacketSize)
+        {
+            if (segment[at] != 0x47)
+            {
+                continue;
+            }
+
+            segment.Slice(at, PacketSize).CopyTo(packet);
+            var pid = ((packet[1] & 0x1F) << 8) | packet[2];
+            if (pid == 0)
+            {
+                probe.ReadPat(packet);
+            }
+            else if (pid == probe._srcPmtPid)
+            {
+                probe.ReadPmt(packet);
+            }
+            else if (pid == probe._srcVideoPid && TryReadPts(packet, out var vp))
+            {
+                v0 = v0 == null || Clock.Signed(vp - v0.Value) < 0 ? vp : v0;
+                seen++;
+            }
+        }
+
+        return v0;
+    }
+
     private void ProcessPackets(ReadOnlySpan<byte> input, Stream output, bool skipVideo)
     {
         var packet = new byte[PacketSize];
@@ -949,7 +984,7 @@ public sealed class TsRemapper
         }
     }
 
-    private static uint Crc32Mpeg(ReadOnlySpan<byte> data)
+    internal static uint Crc32Mpeg(ReadOnlySpan<byte> data)
     {
         var crc = 0xFFFFFFFFu;
         foreach (var b in data)
