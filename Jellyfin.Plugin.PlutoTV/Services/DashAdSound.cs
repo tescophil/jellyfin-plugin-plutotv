@@ -38,6 +38,9 @@ public sealed partial class DashAdSound
         _mpdUrl = DashUrl(hlsMasterUrl);
     }
 
+    /// <summary>The manifest address being read, without its query, for the log.</summary>
+    public string Where => _mpdUrl == null ? "-" : _mpdUrl.Split('?')[0];
+
     /// <summary>The DASH manifest of the stream whose HLS master is <paramref name="hlsMasterUrl"/>, same session.</summary>
     public static string? DashUrl(string hlsMasterUrl)
     {

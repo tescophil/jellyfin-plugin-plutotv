@@ -316,9 +316,9 @@ public sealed partial class HlsFeeder
                 .Where(v => !string.Equals(v, variant, StringComparison.Ordinal))
                 .ToList();
             _audioUrl = audio;
-            if (_dash == null && DashAdSound.DashUrl(url) != null)
+            if (_dash == null && DashAdSound.DashUrl(masterUri.OriginalString) != null)
             {
-                _dash = new DashAdSound(_http, url);
+                _dash = new DashAdSound(_http, masterUri.OriginalString);
             }
 
             _logger.LogInformation(
@@ -638,7 +638,8 @@ public sealed partial class HlsFeeder
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or System.Xml.XmlException or FormatException && !ct.IsCancellationRequested)
         {
             _dashFailed = true;
-            _logger.LogInformation("Pluto stream {Channel}: couldn't get ad sound from Pluto's DASH stream ({Error})", _label, ex.Message);
+            _logger.LogInformation(
+                "Pluto stream {Channel}: couldn't get ad sound from Pluto's DASH stream ({Error}; {Url})", _label, ex.Message, _dash!.Where);
             Activity.Add(ActivityKind.Warning, "Couldn't get ad sound from Pluto's DASH stream: " + HealthChecker.Sanitize(ex.Message), _label);
             return null;
         }
