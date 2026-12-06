@@ -79,6 +79,13 @@ public class StreamRemuxer
     /// <summary>How long ffmpeg may take to send its first data.</summary>
     public static TimeSpan StartTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// How long the plugin may wait on Pluto (a slow playlist or segment) without writing anything to ffmpeg before
+    /// the stream is restarted on a fresh session. Longer than <see cref="StallTimeout"/>: when ffmpeg has no input
+    /// there is nothing a new ffmpeg would do better, and every restart is a break the player has to recover from.
+    /// </summary>
+    public static TimeSpan PlutoWaitTimeout { get; set; } = TimeSpan.FromSeconds(45);
+
     public bool Available => !string.IsNullOrWhiteSpace(_encoder.EncoderPath);
 
     /// <summary>The ffmpeg arguments, kept separate so they can be read and tested on their own.</summary>
@@ -291,6 +298,7 @@ public class StreamRemuxer
         var lastData = Environment.TickCount64;
         var gotData = false;
         var stalled = false;
+        var waitingNoted = false;
         using var done = new CancellationTokenSource();
         var watchdog = Task.Run(async () =>
         {
@@ -306,22 +314,49 @@ public class StreamRemuxer
                 }
 
                 var limit = Volatile.Read(ref gotData) ? StallTimeout : StartTimeout;
-                if (Environment.TickCount64 - Interlocked.Read(ref lastData) > limit.TotalMilliseconds)
+                var now = Environment.TickCount64;
+                var quietFor = now - Interlocked.Read(ref lastData);
+                if (quietFor <= limit.TotalMilliseconds)
                 {
-                    Volatile.Write(ref stalled, true);
-                    _logger.LogWarning(
-                        "Pluto stream for {Channel}: no data from ffmpeg for {Seconds}s", label, (int)limit.TotalSeconds);
-                    Activity.Add(ActivityKind.Warning, $"Watchdog: no data from ffmpeg for {(int)limit.TotalSeconds}s; restarting it", label);
-                    try
+                    waitingNoted = false;
+                    continue;
+                }
+
+                // ffmpeg has had no new input for as long as it has sent nothing: the plugin is waiting on Pluto, not
+                // ffmpeg stuck. Give Pluto longer before starting over.
+                // A feeder blocked writing to ffmpeg means ffmpeg stopped reading: that is ffmpeg stuck, not Pluto.
+                var noInputFor = now - feeder.LastInput;
+                var waitingOnPluto = noInputFor >= quietFor - 2000
+                    && !feeder.Stage.StartsWith("writing", StringComparison.Ordinal);
+                if (waitingOnPluto && noInputFor < PlutoWaitTimeout.TotalMilliseconds)
+                {
+                    if (!waitingNoted)
                     {
-                        proc.Kill(true);
-                    }
-                    catch (InvalidOperationException)
-                    {
+                        waitingNoted = true;
+                        _logger.LogInformation(
+                            "Pluto stream for {Channel}: nothing new for ffmpeg for {Seconds}s, still waiting on Pluto ({Stage})",
+                            label, (int)(noInputFor / 1000), feeder.Stage);
+                        Activity.Add(ActivityKind.Warning, $"Waiting on Pluto: {feeder.Stage}", label);
                     }
 
-                    return;
+                    continue;
                 }
+
+                Volatile.Write(ref stalled, true);
+                var why = waitingOnPluto
+                    ? $"no new data from Pluto for {noInputFor / 1000}s while {feeder.Stage}"
+                    : $"no data from ffmpeg for {quietFor / 1000}s (plugin last fed it {noInputFor / 1000}s ago, now {feeder.Stage})";
+                _logger.LogWarning("Pluto stream for {Channel}: {Why}; restarting it", label, why);
+                Activity.Add(ActivityKind.Warning, $"Watchdog: {why}; restarting it", label);
+                try
+                {
+                    proc.Kill(true);
+                }
+                catch (InvalidOperationException)
+                {
+                }
+
+                return;
             }
         });
 

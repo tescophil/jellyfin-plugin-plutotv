@@ -112,14 +112,6 @@ Pluto only fills some ad slots for web-type sessions like the plugin's. Where it
 bumper or "back soon" card instead, so you may see those in Jellyfin where the official app shows ads. That is
 Pluto's choice, not a fault.
 
-### Ads without sound
-
-Now and then Pluto sends an ad with no sound at all: its stream server leaves the ad's audio out of the stream it
-hands to web-type players, so the picture arrives on its own. The plugin can't fetch that sound separately (Pluto
-only serves it through signed links it never provides), so it plays silence for the length of the ad. Sound comes
-back with the next ad or the programme, and the stream doesn't stall. The log says `has no sound; filling with
-silence` when this happens.
-
 ## Requirements
 
 - **Jellyfin 12.x or 10.11.x.** Each release has two builds, one per Jellyfin version, and the plugin repository

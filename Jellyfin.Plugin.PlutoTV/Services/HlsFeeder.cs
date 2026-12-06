@@ -23,6 +23,38 @@ public sealed partial class HlsFeeder
     private Playlist? _audioList;
     private long _audioNext = long.MinValue;
 
+    // The master playlist's other quality levels, lowest first: where sound is looked for when a segment of the
+    // followed level has none.
+    private List<string> _otherVariants = new();
+    private long? _soundPiece;
+    private string? _soundUrl;
+    private bool _soundMissing;
+    private DashAdSound? _dash;
+    private (long Piece, string Ad)? _dashPiece;
+    private bool _dashFailed;
+    private bool _dashAnnounced;
+    private double _dashAt;
+    private long _dashShift;
+    private long _lastInput = Environment.TickCount64;
+    private volatile string _stage = "starting";
+
+    /// <summary>What the feeder is doing right now, for the watchdog's log.</summary>
+    public string Stage => _stage;
+
+    /// <summary>When a segment was last written to ffmpeg (Environment.TickCount64).</summary>
+    public long LastInput => Interlocked.Read(ref _lastInput);
+
+    private void SetStage(string stage) => _stage = stage;
+
+    /// <summary>
+    /// True for ad segments: Pluto's usual ad clips (<c>..._ad/</c> in the path) and the ones it packages on the
+    /// fly from MP4 (<c>id3(p=clik,...)</c> in the path).
+    /// </summary>
+    public static bool IsAd(Uri uri) =>
+        uri.AbsolutePath.Contains("_ad/", StringComparison.OrdinalIgnoreCase)
+        || uri.OriginalString.Contains("p=clik", StringComparison.OrdinalIgnoreCase)
+        || uri.OriginalString.Contains("p%3Dclik", StringComparison.OrdinalIgnoreCase);
+
     /// <param name="captureDir">When set, every decrypted segment, playlist and a per-segment log are saved here
     /// for troubleshooting.</param>
     public HlsFeeder(HttpClient http, ILogger logger, string label, string? captureDir = null)
@@ -89,6 +121,7 @@ public sealed partial class HlsFeeder
             Playlist list;
             try
             {
+                SetStage("fetching the playlist from Pluto");
                 list = await LoadPlaylistAsync(url, ct).ConfigureAwait(false);
                 url = list.Url;
                 playlistFailures = 0;
@@ -113,6 +146,7 @@ public sealed partial class HlsFeeder
                 continue;
             }
 
+            SetStage("fetching the sound playlist from Pluto");
             await RefreshAudioListAsync(ct).ConfigureAwait(false);
 
             // Start three segments from the live edge, like players do.
@@ -122,9 +156,10 @@ public sealed partial class HlsFeeder
                 $"==== {DateTime.UtcNow:O} {Short(new Uri(list.Url))}\n{list.Text}\n"));
             foreach (var seg in list.Segments.Where(s => s.Sequence >= next))
             {
+                SetStage($"downloading segment {seg.Sequence}");
                 var data = await DownloadSegmentAsync(seg, ct).ConfigureAwait(false);
                 next = seg.Sequence + 1;
-                var isAd = seg.Uri.AbsolutePath.Contains("_ad/", StringComparison.OrdinalIgnoreCase);
+                var isAd = IsAd(seg.Uri);
                 if (isAd != _inAd)
                 {
                     _inAd = isAd;
@@ -147,25 +182,50 @@ public sealed partial class HlsFeeder
                     var nextSeg = list.Segments.FirstOrDefault(s => s.Sequence == seg.Sequence + 1);
                     for (var tries = 0; tries < 3 && !AudioCovers(seg); tries++)
                     {
+                        SetStage($"waiting for the sound of segment {seg.Sequence} to appear in Pluto's sound playlist");
                         // The sound playlist can lag the picture one by a segment: look again rather than fill with silence.
                         await Task.Delay(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
                         await RefreshAudioListAsync(ct).ConfigureAwait(false);
                     }
 
+                    SetStage($"downloading the sound of segment {seg.Sequence}");
                     audioData = await DownloadAudioAsync(PickAudio(seg, nextSeg), ct).ConfigureAwait(false);
                 }
+
+                // Pluto's on-the-fly ("clik") ads come with picture only in HLS, on every quality level; the DASH
+                // version of the same session carries their sound. Other ads without sound: try the other levels.
+                var soundFromOtherLevel = false;
+                var soundName = "audio";
+                if (_audioUrl == null && !TsRemapper.HasAudioTrack(data))
+                {
+                    var adId = DashAdSound.ClikId(seg.Uri);
+                    if (adId != null && _dash != null)
+                    {
+                        audioData = await FindDashSoundAsync(seg, adId, data, ct).ConfigureAwait(false);
+                        soundName = "sound-from-dash";
+                    }
+                    else if (adId == null && _otherVariants.Count > 0)
+                    {
+                        audioData = await FindSoundElsewhereAsync(seg, ct).ConfigureAwait(false);
+                        soundName = "sound-from-other-level";
+                    }
+
+                    soundFromOtherLevel = audioData != null;
+                }
+
+                SetStage($"stitching segment {seg.Sequence}");
 
                 var silenceBefore = remapper.SilenceFilled;
                 remapper.BeginSegment(seg.Discontinuity || skipped);
                 skipped = false;
                 using (var buffer = new MemoryStream(data.Length))
                 {
-                    remapper.Process(data, audioData, buffer);
+                    remapper.Process(data, audioData, buffer, soundFromOtherLevel);
                     buffer.Position = 0;
                     Capture($"{seg.Sequence:D10}{(isAd ? "-ad" : string.Empty)}.ts", data);
                     if (audioData != null)
                     {
-                        Capture($"{seg.Sequence:D10}-audio.ts", audioData);
+                        Capture($"{seg.Sequence:D10}-{soundName}.ts", audioData);
                     }
 
                     Capture("feed.ts", buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
@@ -176,7 +236,8 @@ public sealed partial class HlsFeeder
                     if (silence > 0 && !_filling)
                     {
                         _logger.LogInformation(
-                            "Pluto stream {Channel}: segment {Seq} has no sound; filling with silence", _label, seg.Sequence);
+                            "Pluto stream {Channel}: segment {Seq} has no sound; filling with silence (sound track in segment: {HasTrack}, other quality levels: {Levels}, separate sound: {Separate})",
+                            _label, seg.Sequence, TsRemapper.HasAudioTrack(data), _otherVariants.Count, _audioUrl != null);
                         Activity.Add(ActivityKind.Silence, $"Segment {seg.Sequence} has no sound; filling with silence", _label);
                     }
 
@@ -199,10 +260,12 @@ public sealed partial class HlsFeeder
                         _logger.LogDebug("Pluto stream {Channel}: segment {Seq}: {Info}", _label, seg.Sequence, remapper.Describe());
                     }
 
+                    SetStage($"writing segment {seg.Sequence} to ffmpeg");
                     await buffer.CopyToAsync(sink, ct).ConfigureAwait(false);
                 }
 
                 await sink.FlushAsync(ct).ConfigureAwait(false);
+                Interlocked.Exchange(ref _lastInput, Environment.TickCount64);
                 Segments++;
             }
 
@@ -215,11 +278,17 @@ public sealed partial class HlsFeeder
 
             // Poll at half the segment length, as the HLS spec suggests.
             var wait = Math.Clamp(list.TargetDuration / 2.0, 1, 6);
+            SetStage($"waiting for Pluto to add segment {next} to the playlist");
             await Task.Delay(TimeSpan.FromSeconds(wait), ct).ConfigureAwait(false);
         }
     }
 
-    private async Task<string> GetTextAsync(string url, CancellationToken ct)
+    private async Task<string> GetTextAsync(string url, CancellationToken ct) =>
+        (await GetTextAndUriAsync(url, ct).ConfigureAwait(false)).Text;
+
+    /// <summary>The playlist text and the address it finally came from, after any redirect, which relative
+    /// addresses inside it are resolved against.</summary>
+    private async Task<(string Text, string Url)> GetTextAndUriAsync(string url, CancellationToken ct)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(15));
@@ -227,19 +296,34 @@ public sealed partial class HlsFeeder
         req.Headers.TryAddWithoutValidation("User-Agent", PlutoClient.UserAgent);
         using var resp = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
-        return await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+        var text = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+        return (text, resp.RequestMessage?.RequestUri?.ToString() ?? url);
     }
 
     private async Task<Playlist> LoadPlaylistAsync(string url, CancellationToken ct)
     {
-        var text = await GetTextAsync(url, ct).ConfigureAwait(false);
+        var (text, finalUrl) = await GetTextAndUriAsync(url, ct).ConfigureAwait(false);
         if (text.Contains("#EXT-X-STREAM-INF", StringComparison.Ordinal))
         {
+            url = finalUrl;
             // A master playlist: follow its highest-bandwidth variant from now on, and its separate sound track
             // if the channel has one.
-            var (variant, audio) = PickVariantAndAudio(text, new Uri(url));
+            Capture("playlists.txt", System.Text.Encoding.UTF8.GetBytes($"==== {DateTime.UtcNow:O} MASTER {Short(new Uri(url))}\n{text}\n"));
+            var masterUri = new Uri(url);
+            var (variant, audio) = PickVariantAndAudio(text, masterUri);
             url = variant ?? throw new IOException("master playlist has no usable variant");
+            _otherVariants = ListVariants(text, masterUri)
+                .Where(v => !string.Equals(v, variant, StringComparison.Ordinal))
+                .ToList();
             _audioUrl = audio;
+            if (_dash == null && DashAdSound.DashUrl(masterUri.OriginalString) != null)
+            {
+                _dash = new DashAdSound(_http, masterUri.OriginalString);
+            }
+
+            _logger.LogInformation(
+                "Pluto stream {Channel}: following {Variant}; {Count} other quality levels kept for ads without sound",
+                _label, Short(new Uri(url)), _otherVariants.Count);
             if (audio != null)
             {
                 _logger.LogInformation("Pluto stream {Channel}: sound is a separate track; following both", _label);
@@ -382,6 +466,183 @@ public sealed partial class HlsFeeder
         }
 
         return (video, pick.Line == null ? null : new Uri(baseUri, pick.Uri.Groups[1].Value).ToString());
+    }
+
+    /// <summary>Every variant (quality level) in a master playlist, lowest bandwidth first.</summary>
+    public static List<string> ListVariants(string master, Uri baseUri)
+    {
+        var lines = master.Split('\n').Select(l => l.Trim()).ToList();
+        var variants = new List<(long Bandwidth, string Url)>();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (!lines[i].StartsWith("#EXT-X-STREAM-INF", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var m = Regex.Match(lines[i], @"(?<![A-Z-])BANDWIDTH=(\d+)");
+            var bw = m.Success && long.TryParse(m.Groups[1].Value, out var parsed) ? parsed : 0;
+            var uri = lines.Skip(i + 1).FirstOrDefault(l => l.Length > 0 && l[0] != '#');
+            if (uri != null)
+            {
+                variants.Add((bw, new Uri(baseUri, uri).ToString()));
+            }
+        }
+
+        return variants.OrderBy(v => v.Bandwidth).Select(v => v.Url).Distinct().ToList();
+    }
+
+    /// <summary>
+    /// For a segment that has picture but no sound track: the same segment from another quality level of the same
+    /// stream, if one has sound. Pluto's on-the-fly ads (<c>id3(p=clik...)</c>) have been seen with picture only on
+    /// the top level, while players that start on a lower level play them with sound. Within one piece the level
+    /// that worked is reused, and a piece no level has sound for is not searched again.
+    /// </summary>
+    private async Task<byte[]?> FindSoundElsewhereAsync(Segment seg, CancellationToken ct)
+    {
+        if (_soundPiece != seg.Piece)
+        {
+            _soundPiece = seg.Piece;
+            _soundUrl = null;
+            _soundMissing = false;
+        }
+
+        if (_soundMissing)
+        {
+            return null;
+        }
+
+        var candidates = _soundUrl != null ? new List<string> { _soundUrl } : _otherVariants.Take(4).ToList();
+        foreach (var variantUrl in candidates)
+        {
+            try
+            {
+                SetStage($"looking for the sound of segment {seg.Sequence} on another quality level");
+                var other = Parse(await GetTextAsync(variantUrl, ct).ConfigureAwait(false), new Uri(variantUrl));
+                Capture("playlists.txt", System.Text.Encoding.UTF8.GetBytes(
+                    $"==== {DateTime.UtcNow:O} {Short(new Uri(other.Url))}\n{other.Text}\n"));
+
+                // Levels of one Pluto session share segment numbers; fall back to the wall-clock start if not.
+                var match = other.Segments.FirstOrDefault(s => s.Sequence == seg.Sequence)
+                            ?? (seg.Start is { } start
+                                ? other.Segments.FirstOrDefault(s => s.Start is { } t && Math.Abs((t - start).TotalSeconds) < 0.5)
+                                : null);
+                if (match == null)
+                {
+                    continue;
+                }
+
+                SetStage($"downloading the sound of segment {seg.Sequence} from another quality level");
+                var data = await DownloadSegmentAsync(match, ct).ConfigureAwait(false);
+                if (data != null && TsRemapper.HasAudioTrack(data))
+                {
+                    if (_soundUrl == null)
+                    {
+                        _logger.LogInformation(
+                            "Pluto stream {Channel}: segment {Seq} has no sound on this quality level; using the sound from {Level}",
+                            _label, seg.Sequence, Short(new Uri(variantUrl)));
+                        Activity.Add(ActivityKind.Silence, $"Segment {seg.Sequence} has no sound here; taking it from another quality level", _label);
+                    }
+
+                    _soundUrl = variantUrl;
+                    return data;
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException && !ct.IsCancellationRequested)
+            {
+                _logger.LogDebug("Pluto stream {Channel}: other quality level unreadable ({Error})", _label, ex.Message);
+            }
+        }
+
+        if (_soundUrl == null)
+        {
+            _soundMissing = true;
+            _logger.LogInformation(
+                "Pluto stream {Channel}: segment {Seq} has no sound on any of {Count} other quality levels; filling with silence",
+                _label, seg.Sequence, candidates.Count);
+            Activity.Add(ActivityKind.Silence, $"Segment {seg.Sequence}: no sound on {candidates.Count} other quality levels either", _label);
+        }
+        else
+        {
+            // The level that had sound for this piece no longer matches; search all of them again next time.
+            _soundUrl = null;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The sound for one HLS segment of a clik ad, from the DASH version of the stream: the ad's sound cut to the
+    /// segment's stretch of the ad and stamped to start with its picture. Null when DASH doesn't have the ad.
+    /// </summary>
+    private async Task<byte[]?> FindDashSoundAsync(Segment seg, string adId, byte[] data, CancellationToken ct)
+    {
+        if (_dashPiece != (seg.Piece, adId))
+        {
+            _dashPiece = (seg.Piece, adId);
+            _dashFailed = false;
+            _dashAnnounced = false;
+
+            // Where in the ad this piece starts (the stream may have been joined part-way through it), and the
+            // picture's timestamp there: the sound is laid on the picture's clock.
+            _dashAt = (DashAdSound.IndexInAd(seg.Uri) ?? 0) * seg.Duration;
+            if (TsRemapper.FirstVideoPts(data) is not { } v0)
+            {
+                _dashFailed = true;
+                return null;
+            }
+
+            _dashShift = v0 - (long)Math.Round(_dashAt * 90000);
+        }
+
+        if (_dashFailed)
+        {
+            return null;
+        }
+
+        var from = _dashAt;
+        var to = from + seg.Duration;
+        _dashAt = to;
+        try
+        {
+            SetStage($"fetching the sound of segment {seg.Sequence} from Pluto's DASH stream");
+            var length = _dash!.Length(adId);
+            if (length > 0 && to > length - 0.5)
+            {
+                // The ad's last segment: take every remaining frame.
+                to = length + 1;
+            }
+
+            var ts = await _dash.GetAsync(adId, from, to, _dashShift + (long)Math.Round(from * 90000), ct).ConfigureAwait(false);
+            if (ts == null && _dash.Length(adId) == 0)
+            {
+                _dashFailed = true;
+                _logger.LogInformation(
+                    "Pluto stream {Channel}: ad {Ad} (segment {Seq}) has no sound and isn't in Pluto's DASH stream; filling with silence",
+                    _label, adId, seg.Sequence);
+                Activity.Add(ActivityKind.Silence, $"Ad without sound not found in Pluto's DASH stream; filling with silence", _label);
+                return null;
+            }
+
+            if (ts != null && !_dashAnnounced)
+            {
+                _dashAnnounced = true;
+                _logger.LogInformation(
+                    "Pluto stream {Channel}: ad {Ad} has no sound in HLS; using its sound from Pluto's DASH stream ({Length:0.0}s, from {From:0.0}s)",
+                    _label, adId, _dash.Length(adId), from);
+                Activity.Add(ActivityKind.Silence, "Ad has no sound here; taking it from Pluto's DASH stream", _label);
+            }
+
+            return ts;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or System.Xml.XmlException or FormatException && !ct.IsCancellationRequested)
+        {
+            _dashFailed = true;
+            _logger.LogInformation(
+                "Pluto stream {Channel}: couldn't get ad sound from Pluto's DASH stream ({Error}; {Url})", _label, ex.Message, _dash!.Where);
+            Activity.Add(ActivityKind.Warning, "Couldn't get ad sound from Pluto's DASH stream: " + HealthChecker.Sanitize(ex.Message), _label);
+            return null;
+        }
     }
 
     /// <summary>Parses a media playlist. Public so it can be tested on its own.</summary>

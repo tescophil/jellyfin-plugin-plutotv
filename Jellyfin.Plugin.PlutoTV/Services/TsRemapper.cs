@@ -97,13 +97,15 @@ public sealed class TsRemapper
     /// Remaps one segment whose sound comes as a separate segment (channels with a separate audio rendition):
     /// <paramref name="video"/> and <paramref name="audio"/> cover the same stretch of time and are merged.
     /// </summary>
-    public void Process(ReadOnlySpan<byte> video, ReadOnlySpan<byte> audio, Stream output)
+    /// <param name="audioOnly">True when <paramref name="audio"/> is a whole segment of another quality level (picture
+    /// and sound) used only for its sound, because <paramref name="video"/> has none: its picture is ignored.</param>
+    public void Process(ReadOnlySpan<byte> video, ReadOnlySpan<byte> audio, Stream output, bool audioOnly = false)
     {
         video = FromSync(video);
         audio = FromSync(audio);
-        AnchorIfJoin(video, audio);
+        AnchorIfJoin(video, audio, audioOnly);
         _audioPackets = 0;
-        ProcessPackets(video, output);
+        ProcessPackets(video, output, false);
 
         // Ads on these channels often carry their own sound inside the video segment as well; use only one copy.
         var separate = !audio.IsEmpty && _audioPackets == 0;
@@ -111,7 +113,7 @@ public sealed class TsRemapper
         {
             // The audio segment has its own tables, read afresh.
             _srcPmtPid = -1;
-            ProcessPackets(audio, output);
+            ProcessPackets(audio, output, audioOnly);
         }
 
         // A separate sound segment doesn't end exactly where its picture segment does, so only a long shortfall
@@ -125,7 +127,87 @@ public sealed class TsRemapper
         return start < 0 ? ReadOnlySpan<byte>.Empty : input[start..];
     }
 
-    private void ProcessPackets(ReadOnlySpan<byte> input, Stream output)
+    /// <summary>
+    /// True when the segment really carries sound: its programme table lists a sound track and that track has at
+    /// least one timestamped packet. Some Pluto ads come with picture only, either with no sound track at all (the
+    /// ones packaged on the fly from MP4, marked <c>id3(p=clik...)</c>) or with a sound track that holds nothing.
+    /// </summary>
+    public static bool HasAudioTrack(ReadOnlySpan<byte> segment)
+    {
+        var probe = new TsRemapper();
+        var packet = new byte[PacketSize];
+        segment = FromSync(segment);
+        var tableRead = false;
+        for (var at = 0; at + PacketSize <= segment.Length; at += PacketSize)
+        {
+            if (segment[at] != 0x47)
+            {
+                continue;
+            }
+
+            segment.Slice(at, PacketSize).CopyTo(packet);
+            var pid = ((packet[1] & 0x1F) << 8) | packet[2];
+            if (pid == 0)
+            {
+                probe.ReadPat(packet);
+            }
+            else if (pid == probe._srcPmtPid)
+            {
+                probe.ReadPmt(packet);
+                if (!tableRead && (probe._srcVideoPid >= 0 || probe._srcAudioPid >= 0))
+                {
+                    tableRead = true;
+                    if (probe._srcAudioPid < 0)
+                    {
+                        return false;
+                    }
+                }
+            }
+            else if (pid == probe._srcAudioPid && (packet[1] & 0x40) != 0 && TryReadPts(packet, out _))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The segment's earliest video timestamp among its first few frames (90 kHz), or null.</summary>
+    public static long? FirstVideoPts(ReadOnlySpan<byte> segment)
+    {
+        var probe = new TsRemapper();
+        var packet = new byte[PacketSize];
+        segment = FromSync(segment);
+        long? v0 = null;
+        var seen = 0;
+        for (var at = 0; at + PacketSize <= segment.Length && seen < 8; at += PacketSize)
+        {
+            if (segment[at] != 0x47)
+            {
+                continue;
+            }
+
+            segment.Slice(at, PacketSize).CopyTo(packet);
+            var pid = ((packet[1] & 0x1F) << 8) | packet[2];
+            if (pid == 0)
+            {
+                probe.ReadPat(packet);
+            }
+            else if (pid == probe._srcPmtPid)
+            {
+                probe.ReadPmt(packet);
+            }
+            else if (pid == probe._srcVideoPid && TryReadPts(packet, out var vp))
+            {
+                v0 = v0 == null || Clock.Signed(vp - v0.Value) < 0 ? vp : v0;
+                seen++;
+            }
+        }
+
+        return v0;
+    }
+
+    private void ProcessPackets(ReadOnlySpan<byte> input, Stream output, bool skipVideo)
     {
         var packet = new byte[PacketSize];
         while (input.Length >= PacketSize)
@@ -161,6 +243,11 @@ public sealed class TsRemapper
             int newPid;
             if (pid == _srcVideoPid)
             {
+                if (skipVideo)
+                {
+                    continue;
+                }
+
                 newPid = VideoPid;
             }
             else if (pid == _srcAudioPid)
@@ -226,7 +313,7 @@ public sealed class TsRemapper
     /// tracks separately would let a piece whose audio is shorter (or missing) than its video push the two tracks
     /// apart for good, which is what put video seconds behind audio after ad breaks.
     /// </summary>
-    private void AnchorIfJoin(ReadOnlySpan<byte> input, ReadOnlySpan<byte> extra)
+    private void AnchorIfJoin(ReadOnlySpan<byte> input, ReadOnlySpan<byte> extra, bool extraAudioOnly)
     {
         long? v0 = null, a0 = null, vFirst = null;
         var videoPes = 0;
@@ -260,7 +347,7 @@ public sealed class TsRemapper
             {
                 ReadPmt(packet);
             }
-            else if (pid == _srcVideoPid && TryReadPts(packet, out var vp))
+            else if (pid == _srcVideoPid && !(separateAudio && extraAudioOnly) && TryReadPts(packet, out var vp))
             {
                 vFirst ??= vp;
                 // B-frames come out of order: the piece starts at the lowest of its first few timestamps.
@@ -897,7 +984,7 @@ public sealed class TsRemapper
         }
     }
 
-    private static uint Crc32Mpeg(ReadOnlySpan<byte> data)
+    internal static uint Crc32Mpeg(ReadOnlySpan<byte> data)
     {
         var crc = 0xFFFFFFFFu;
         foreach (var b in data)

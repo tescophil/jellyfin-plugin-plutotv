@@ -196,17 +196,17 @@ public class PlutoController : ControllerBase
             return;
         }
 
-        // Hand ffmpeg one quality level (one playlist) rather than the master with all of them.
+        // Hand the feeder the master playlist: it follows the best quality level itself and keeps the others, where
+        // it looks for the sound of ads that arrive without any on the best level.
         async Task<string> GetUrl(bool fresh, CancellationToken token)
         {
-            var master = firstUrl;
-            if (fresh)
+            if (!fresh)
             {
-                var session = await _client.GetSessionAsync(spec, Cfg.ClientId, true, token).ConfigureAwait(false);
-                master = _client.BuildStreamUrl(session, channelId);
+                return firstUrl;
             }
 
-            return await _client.ResolveBestVariantAsync(master, token).ConfigureAwait(false);
+            var session = await _client.GetSessionAsync(spec, Cfg.ClientId, true, token).ConfigureAwait(false);
+            return _client.BuildStreamUrl(session, channelId);
         }
 
         var name = _store.GetChannels().FirstOrDefault(c => c.PlutoId == channelId && c.Region == spec.Code)?.Name ?? channelId;
