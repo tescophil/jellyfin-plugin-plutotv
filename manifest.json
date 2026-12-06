@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.1.7.12",
+        "changelog": "## Changes\n\n- **Sound on ads that came through silent.** Some Pluto ads (the ones Pluto packages on the fly, marked\n  `id3(p=clik...)` in their address) arrive with picture only in Pluto's HLS stream, on every quality level. The\n  DASH version of the same stream carries their sound as a separate track. When one of these ads plays, the plugin\n  now finds it in the DASH stream, downloads its sound and stitches it in. Ads it has fetched are kept, so a repeat is\n  instant. Other ads without sound are looked for on Pluto's other quality levels. If no sound is found, the plugin\n  fills with silence as before.\n- **Fewer restarts when Pluto is slow.** The watchdog used to restart ffmpeg after 15 seconds without output, even\n  when the plugin was only waiting on a slow playlist or segment from Pluto. Each restart is a break the player has\n  to recover from, and the Android app sometimes didn't. Now, when ffmpeg simply has no new input, the plugin waits\n  up to 45 seconds for Pluto before starting over. A stuck ffmpeg is still restarted after 15 seconds.\n- **The watchdog says what it was waiting for.** Its log and Log tab entries now name the step the plugin was on\n  (for example \"downloading segment 35\"), so a stall can be traced to its cause.\n- **These ads are logged as ads.** They used to show as \"Programme resumes\" in the Log tab.\n- **Captures include the master playlist**, so the list of quality levels Pluto offered is saved with the stream.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.7/pluto-tv_1.1.7.12.zip",
+        "checksum": "1313860fc1f6697cc6398947f3f4f094",
+        "timestamp": "2026-12-06T14:18:54Z"
+      },
+      {
+        "version": "1.1.7.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n## Changes\n\n- **Sound on ads that came through silent.** Some Pluto ads (the ones Pluto packages on the fly, marked\n  `id3(p=clik...)` in their address) arrive with picture only in Pluto's HLS stream, on every quality level. The\n  DASH version of the same stream carries their sound as a separate track. When one of these ads plays, the plugin\n  now finds it in the DASH stream, downloads its sound and stitches it in. Ads it has fetched are kept, so a repeat is\n  instant. Other ads without sound are looked for on Pluto's other quality levels. If no sound is found, the plugin\n  fills with silence as before.\n- **Fewer restarts when Pluto is slow.** The watchdog used to restart ffmpeg after 15 seconds without output, even\n  when the plugin was only waiting on a slow playlist or segment from Pluto. Each restart is a break the player has\n  to recover from, and the Android app sometimes didn't. Now, when ffmpeg simply has no new input, the plugin waits\n  up to 45 seconds for Pluto before starting over. A stuck ffmpeg is still restarted after 15 seconds.\n- **The watchdog says what it was waiting for.** Its log and Log tab entries now name the step the plugin was on\n  (for example \"downloading segment 35\"), so a stall can be traced to its cause.\n- **These ads are logged as ads.** They used to show as \"Programme resumes\" in the Log tab.\n- **Captures include the master playlist**, so the list of quality levels Pluto offered is saved with the stream.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.7/pluto-tv_1.1.7.11.zip",
+        "checksum": "b091e6a298ac82e022ff949f337933fd",
+        "timestamp": "2026-12-06T14:18:54Z"
+      },
+      {
         "version": "1.1.5.12",
         "changelog": "## Changes\n\n- **The Log tab reads properly on a phone held upright.** On narrow screens each entry now shows the time, kind and\n  channel on one line with the message underneath, instead of squeezing four columns side by side. Wider screens\n  (desktop, tablets and phones held sideways) look the same as before.",
         "targetAbi": "12.0.0.0",
