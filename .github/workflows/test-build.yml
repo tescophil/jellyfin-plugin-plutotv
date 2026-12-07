@@ -1,0 +1,27 @@
+name: Test build
+
+# A build to try out before tagging a release: no release, no manifest change. The zip is attached to the run.
+# Its version (x.y.z.1) is lower than the release builds (.11 / .12), so the real release replaces it.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['Jellyfin.Plugin.PlutoTV/**']
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build for Jellyfin 12
+        run: |
+          last=$(ls release-notes | sed -n 's/^v\([0-9.]*\)\.md$/\1/p' | sort -V | tail -1)
+          ./build.sh "$last.1" 12
+          echo "VERSION=$last.1" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pluto-tv_${{ env.VERSION }}-test
+          path: dist/Pluto_TV_${{ env.VERSION }}/
