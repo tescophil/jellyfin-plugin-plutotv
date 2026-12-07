@@ -66,7 +66,7 @@
         #PlutoConfigPage .ptv-welcome p { margin: 0; opacity: .8; line-height: 1.5; }
 
         #PlutoConfigPage .ptv-runbar { display: flex; flex-wrap: wrap; align-items: center; gap: .8em 1.4em; }
-        #PlutoConfigPage .ptv-runbar .button-submit { margin: 0; display: inline-flex; align-items: center; gap: .4em; }
+        #PlutoConfigPage .ptv-runbar > div:empty { display: none; }
         #PlutoConfigPage .ptv-progress { flex: 1 1 260px; min-width: 200px; }
         #PlutoConfigPage .ptv-track { height: 8px; border-radius: 4px; background: rgba(128,128,128,.25); overflow: hidden; }
         #PlutoConfigPage .ptv-fill { height: 100%; width: 0; background: var(--ptv-accent); transition: width .4s; }
@@ -91,6 +91,9 @@
             background: rgba(128,128,128,.15); color: inherit; border: 1px solid var(--ptv-line); }
         #PlutoConfigPage .ptv-tools .ptv-search input:focus { outline: none; border-color: var(--ptv-accent); }
         #PlutoConfigPage .ptv-tools button { margin: 0; font-size: .9em; }
+        #PlutoConfigPage .ptv-tools .ptv-refresh { display: inline-flex; align-items: center; gap: .35em; }
+        #PlutoConfigPage .ptv-tools .ptv-refresh .material-icons { font-size: 1.2em; }
+        #PlutoConfigPage .ptv-tablecard .ptv-pager { margin-top: .9em; }
         #PlutoConfigPage .ptv-tools .ptv-spacer { flex: 1 1 auto; }
 
         #PlutoConfigPage .ptv-tablewrap { overflow-x: auto; border: 1px solid var(--ptv-line); border-radius: 10px; }
@@ -184,66 +187,66 @@
                 </div>
 
                 <div class="ptv-card ptv-runbar">
-                    <button id="btnRefresh" is="emby-button" type="button" class="raised button-submit">
-                        <span class="material-icons refresh" aria-hidden="true"></span><span>Refresh Channels</span>
-                    </button>
-                    <div class="ptv-progress">
+                    <div id="summaryLine" class="ptv-sub" style="flex:1 1 100%"></div>
+                    <div id="progressBox" class="ptv-progress" style="display:none">
                         <div class="ptv-track"><div id="progressFill" class="ptv-fill"></div></div>
                         <div id="progressText" class="ptv-progress-text"></div>
                     </div>
-                    <div style="flex-basis:100%">
-                        <div id="summaryLine" class="ptv-sub"></div>
-                        <div id="actionMessage" class="ptv-sub" style="color:var(--ptv-accent)"></div>
-                    </div>
+                    <div id="actionMessage" class="ptv-sub" style="flex:1 1 100%;color:var(--ptv-accent)"></div>
                 </div>
 
                 <div id="countLine" class="ptv-stats"></div>
 
-                <div id="tableTools" class="ptv-tools">
-                    <div class="ptv-search">
-                        <span class="material-icons search" aria-hidden="true"></span>
-                        <input id="fName" type="text" placeholder="Search channels" />
+                <div class="ptv-card ptv-tablecard">
+                    <div id="tableTools" class="ptv-tools">
+                        <div class="ptv-search">
+                            <span class="material-icons search" aria-hidden="true"></span>
+                            <input id="fName" type="text" placeholder="Search channels" />
+                        </div>
+                        <span class="ptv-spacer"></span>
+                        <button id="btnRefresh" is="emby-button" type="button" class="raised button-submit ptv-refresh" title="Fetch Pluto's channels and guide again and check which channels stream">
+                            <span class="material-icons refresh" aria-hidden="true"></span><span>Refresh Channels</span>
+                        </button>
+                        <button id="btnIncludeShown" is="emby-button" type="button" class="raised" title="Tick every channel in the list below"><span>Include all shown</span></button>
+                        <button id="btnExcludeShown" is="emby-button" type="button" class="raised" title="Untick every channel in the list below"><span>Exclude all shown</span></button>
+                        <button id="btnResetShown" is="emby-button" type="button" class="raised" title="Let your region and filter settings decide again"><span>Reset to filters</span></button>
                     </div>
-                    <span class="ptv-spacer"></span>
-                    <button id="btnIncludeShown" is="emby-button" type="button" class="raised" title="Tick every channel in the list below"><span>Include all shown</span></button>
-                    <button id="btnExcludeShown" is="emby-button" type="button" class="raised" title="Untick every channel in the list below"><span>Exclude all shown</span></button>
-                    <button id="btnResetShown" is="emby-button" type="button" class="raised" title="Let your region and filter settings decide again"><span>Reset to filters</span></button>
-                </div>
 
-                <div class="ptv-tablewrap">
-                    <table class="ptv-table">
-                        <thead>
-                            <tr class="ptv-head">
-                                <th data-sort="Included" title="Ticked channels are checked and sent to Jellyfin">&#10003;<span class="arrow"></span></th>
-                                <th style="cursor:default"></th>
-                                <th data-sort="Name">Channel<span class="arrow"></span></th>
-                                <th data-sort="Region">Region<span class="arrow"></span></th>
-                                <th data-sort="Group">Group<span class="arrow"></span></th>
-                                <th data-sort="State">Status<span class="arrow"></span></th>
-                                <th data-sort="Error" class="ptv-col-wide">Last problem<span class="arrow"></span></th>
-                            </tr>
-                            <tr class="ptv-filter">
-                                <th></th>
-                                <th></th>
-                                <th></th>
-                                <th><select id="fRegion"></select></th>
-                                <th><select id="fGroup"></select></th>
-                                <th><select id="fState"></select></th>
-                                <th class="ptv-col-wide"><input id="fError" type="text" placeholder="Filter problem" /></th>
-                            </tr>
-                        </thead>
-                        <tbody id="channelRows"></tbody>
-                    </table>
-                </div>
-                <div class="ptv-pager">
-                    <span id="pageInfo" class="ptv-sub"></span>
-                    <label class="ptv-sub">Rows per page
-                        <select id="pageSize">
-                            <option>10</option><option selected>25</option><option>50</option><option>100</option>
-                        </select>
-                    </label>
-                    <button id="btnPrev" is="emby-button" type="button" class="raised"><span>&lsaquo; Prev</span></button>
-                    <button id="btnNext" is="emby-button" type="button" class="raised"><span>Next &rsaquo;</span></button>
+                    <div class="ptv-tablewrap">
+                        <table class="ptv-table">
+                            <thead>
+                                <tr class="ptv-head">
+                                    <th data-sort="Included" title="Ticked channels are checked and sent to Jellyfin">&#10003;<span class="arrow"></span></th>
+                                    <th style="cursor:default"></th>
+                                    <th data-sort="Name">Channel<span class="arrow"></span></th>
+                                    <th data-sort="Region">Region<span class="arrow"></span></th>
+                                    <th data-sort="Group">Group<span class="arrow"></span></th>
+                                    <th data-sort="State">Status<span class="arrow"></span></th>
+                                    <th data-sort="Error" class="ptv-col-wide">Last problem<span class="arrow"></span></th>
+                                </tr>
+                                <tr class="ptv-filter">
+                                    <th></th>
+                                    <th></th>
+                                    <th></th>
+                                    <th><select id="fRegion"></select></th>
+                                    <th><select id="fGroup"></select></th>
+                                    <th><select id="fState"></select></th>
+                                    <th class="ptv-col-wide"><input id="fError" type="text" placeholder="Filter problem" /></th>
+                                </tr>
+                            </thead>
+                            <tbody id="channelRows"></tbody>
+                        </table>
+                    </div>
+                    <div class="ptv-pager">
+                        <span id="pageInfo" class="ptv-sub"></span>
+                        <label class="ptv-sub">Rows per page
+                            <select id="pageSize">
+                                <option>10</option><option selected>25</option><option>50</option><option>100</option>
+                            </select>
+                        </label>
+                        <button id="btnPrev" is="emby-button" type="button" class="raised"><span>&lsaquo; Prev</span></button>
+                        <button id="btnNext" is="emby-button" type="button" class="raised"><span>Next &rsaquo;</span></button>
+                    </div>
                 </div>
             </div>
 
@@ -783,10 +786,12 @@
                 iconVersion = status.IconVersion || 1;
                 var pct = Math.max(0, Math.min(100, Math.round(status.Progress || 0)));
                 if (status.Running) {
+                    el('progressBox').style.display = '';
                     el('progressFill').style.width = pct + '%';
                     el('progressText').textContent = (status.Phase || 'Working') + ' - ' + pct + '%';
                     el('btnRefresh').disabled = true;
                 } else {
+                    if (startedSeen || Date.now() > pollGraceUntil) el('progressBox').style.display = 'none';
                     el('progressFill').style.width = '0';
                     el('progressText').textContent = '';
                     el('btnRefresh').disabled = false;
@@ -868,6 +873,7 @@
                 startedSeen = false;
                 renderCounts(true);
                 if (!poll) { poll = setInterval(refreshStatus, 2000); }
+                el('progressBox').style.display = '';
                 el('progressText').textContent = 'Starting...';
                 api('PlutoTV/Refresh', 'POST').then(function (r) {
                     setTimeout(refreshStatus, 1000);
