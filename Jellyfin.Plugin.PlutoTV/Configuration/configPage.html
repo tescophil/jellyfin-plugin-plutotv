@@ -199,7 +199,7 @@
 
                 <div class="ptv-card ptv-tablecard">
                     <div id="tableTools" class="ptv-tools">
-                        <div class="ptv-search">
+                        <div id="tableSearch" class="ptv-search">
                             <span class="material-icons search" aria-hidden="true"></span>
                             <input id="fName" type="text" placeholder="Search channels" />
                         </div>
@@ -748,7 +748,10 @@
                 });
                 el('welcome').style.display = !channels.length && !running ? '' : 'none';
                 box.style.display = channels.length ? '' : 'none';
-                el('tableTools').style.display = channels.length ? '' : 'none';
+                // Refresh Channels lives in this bar, so the bar always shows; the rest needs channels to act on.
+                ['tableSearch', 'btnIncludeShown', 'btnExcludeShown', 'btnResetShown'].forEach(function (id) {
+                    el(id).style.display = channels.length ? '' : 'none';
+                });
             }
 
             function selectKeys(keys, include) {
