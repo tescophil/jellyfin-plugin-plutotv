@@ -30,7 +30,7 @@ The day-to-day view. It is a table of every channel Pluto lists.
 | Setting | What it does |
 | --- | --- |
 | Your regions | One per line: `code` or `code,ip-address`. These regions are always fetched and their channels are ticked by default. `local` uses the server's own location. For another country use an IP address located there, for example `gb,81.2.69.142`. |
-| Hours of guide data | How much guide data to fetch for ticked channels (1-72, default 48). |
+| Hours of guide data | How much guide data to fetch for ticked channels (1-72, default 48). Pluto currently gives out only about 12 hours whatever is asked, so the plugin also re-fetches the guide every 4 hours. |
 | Also list the channels of every known region | Fetches the other regions too, so you can see and tick their channels (shown as *Available*). Switch off to fetch only your own regions. The list of regions is on the *Advanced* tab. |
 | Group channels by | Category (Movies, Sports, Kids...) or region. |
 | Use Pluto's own category lists | Replaces the per-channel category with Pluto's category lists. Recommended. |

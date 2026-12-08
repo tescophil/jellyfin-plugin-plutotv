@@ -24,7 +24,8 @@ Jellyfin itself and fills them with the channels you chose.
 
 ## A refresh, step by step
 
-A refresh runs as a Jellyfin scheduled task (startup, every day at 3am, or the button on the Channels tab).
+A refresh runs as a Jellyfin scheduled task (startup, every day at 3am, or the button on the Channels tab). A lighter guide-only refresh,
+without the stream checks, runs every 4 hours, because Pluto only gives out about 12 hours of guide at a time.
 
 1. **Regions.** The plugin works out which regions to list: yours, plus (optionally) every known region.
 2. **Session.** For each region it asks `boot.pluto.tv` for a session, sending the same parameters Pluto's web
