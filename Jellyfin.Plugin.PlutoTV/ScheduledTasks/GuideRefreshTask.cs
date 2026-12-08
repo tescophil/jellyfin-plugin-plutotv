@@ -4,7 +4,8 @@ using MediaBrowser.Model.Tasks;
 namespace Jellyfin.Plugin.PlutoTV.ScheduledTasks;
 
 /// <summary>
-/// Fetches fresh guide data from Pluto every 4 hours, without the stream checks the daily refresh does.
+/// Fetches fresh guide data from Pluto every day at 3pm, 12 hours after the 3am full refresh, without the stream
+/// checks that refresh does.
 /// </summary>
 /// <remarks>
 /// Pluto only hands out about 12 hours of guide however many are asked for, so the 3am refresh alone leaves the
@@ -47,8 +48,8 @@ public class GuideRefreshTask : IScheduledTask
     {
         yield return new TaskTriggerInfo
         {
-            Type = TaskTriggerInfoType.IntervalTrigger,
-            IntervalTicks = TimeSpan.FromHours(4).Ticks
+            Type = TaskTriggerInfoType.DailyTrigger,
+            TimeOfDayTicks = TimeSpan.FromHours(15).Ticks
         };
     }
 }

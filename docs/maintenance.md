@@ -6,8 +6,8 @@ Nothing. The scheduled task **Refresh Pluto TV channels and check streams** (Das
 runs at Jellyfin startup and every day at 3am. It re-fetches channels and guide data and re-checks every ticked
 channel. Hidden channels are checked again each run and return on their own when they work.
 
-A second task, **Refresh Pluto TV guide**, fetches fresh guide data every 4 hours without checking streams. Pluto
-only gives out about 12 hours of guide at a time, so without it the guide would run dry by mid-afternoon.
+A second task, **Refresh Pluto TV guide**, fetches fresh guide data every day at 3pm without checking streams.
+Pluto only gives out about 12 hours of guide at a time, so without it the guide would run dry by mid-afternoon.
 
 Jellyfin itself refreshes Live TV guide data on its own schedule. After you change the lineup, run
 **Refresh Guide Data** under Scheduled Tasks to pick it up straight away.
