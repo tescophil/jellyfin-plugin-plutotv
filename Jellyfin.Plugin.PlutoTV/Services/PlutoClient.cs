@@ -222,20 +222,24 @@ public class PlutoClient
         return best;
     }
 
+    /// <summary>
+    /// Pluto answers each guide request with only about 12 hours of programmes, whatever window is asked for, but a
+    /// request that starts later returns the next 12 hours. So the guide is fetched in 12-hour pieces up to the
+    /// hours set in the settings, and the pieces are joined per channel.
+    /// </summary>
+    private static readonly TimeSpan GuideChunk = TimeSpan.FromHours(12);
+
     public async Task<List<PlutoChannel>> FetchChannelsAsync(
         RegionSpec region, PlutoSession session, int guideHours, CancellationToken ct)
     {
         var from = DateTime.UtcNow;
         var to = from.AddHours(Math.Clamp(guideHours, 1, 72));
-        const string Fmt = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
-        var primary = AddQuery(
-            Pick(Cfg.ChannelsUrl, PlutoDefaults.ChannelsUrl),
-            $"start={from.ToString(Fmt, CultureInfo.InvariantCulture)}&stop={to.ToString(Fmt, CultureInfo.InvariantCulture)}");
+        var chunkEnd = from + GuideChunk < to ? from + GuideChunk : to;
 
         List<PlutoChannel> channels = new();
         try
         {
-            var json = await GetJsonAsync(primary, session, region, ct).ConfigureAwait(false);
+            var json = await GetJsonAsync(GuideUrl(from, chunkEnd), session, region, ct).ConfigureAwait(false);
             channels = ParseLegacyChannels(json, region);
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException)
@@ -248,11 +252,54 @@ public class PlutoClient
             var json = await GetJsonAsync(
                 Pick(Cfg.GuideChannelsUrl, PlutoDefaults.GuideChannelsUrl), session, region, ct).ConfigureAwait(false);
             channels = ParseGuideChannels(json, region);
+            _logger.LogInformation("Pluto region {Region}: {Count} channels", region.Code, channels.Count);
+            Activity.Add(ActivityKind.Refresh, $"Region {region.Code}: {channels.Count} channels (no guide data)");
+            return channels;
         }
 
-        _logger.LogInformation("Pluto region {Region}: {Count} channels", region.Code, channels.Count);
-        Activity.Add(ActivityKind.Refresh, $"Region {region.Code}: {channels.Count} channels");
+        // Later pieces of the guide. A piece that fails just leaves the guide shorter.
+        var byId = channels.ToDictionary(c => c.PlutoId);
+        var pieces = 1;
+        for (var start = chunkEnd; start < to; start += GuideChunk)
+        {
+            var end = start + GuideChunk < to ? start + GuideChunk : to;
+            try
+            {
+                var json = await GetJsonAsync(GuideUrl(start, end), session, region, ct).ConfigureAwait(false);
+                foreach (var more in ParseLegacyChannels(json, region))
+                {
+                    if (!byId.TryGetValue(more.PlutoId, out var ch))
+                    {
+                        continue;
+                    }
+
+                    var have = ch.Programmes.Select(p => p.Start).ToHashSet();
+                    ch.Programmes.AddRange(more.Programmes.Where(p => have.Add(p.Start)));
+                }
+
+                pieces++;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException)
+            {
+                _logger.LogWarning(ex, "Pluto guide for {Region} from {Start:u} failed; guide will be shorter", region.Code, start);
+                Activity.Add(ActivityKind.Warning, $"Region {region.Code}: guide from {start:HH:mm} UTC could not be fetched ({ex.Message})");
+                break;
+            }
+        }
+
+        var lastEnd = channels.SelectMany(c => c.Programmes).Select(p => p.Stop).DefaultIfEmpty().Max();
+        var hours = lastEnd == default ? 0 : Math.Max(0, (int)Math.Round((lastEnd.UtcDateTime - from).TotalHours));
+        _logger.LogInformation("Pluto region {Region}: {Count} channels, guide for {Hours} hours ({Pieces} requests)", region.Code, channels.Count, hours, pieces);
+        Activity.Add(ActivityKind.Refresh, $"Region {region.Code}: {channels.Count} channels, guide for {hours} hours");
         return channels;
+    }
+
+    private string GuideUrl(DateTime start, DateTime stop)
+    {
+        const string Fmt = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
+        return AddQuery(
+            Pick(Cfg.ChannelsUrl, PlutoDefaults.ChannelsUrl),
+            $"start={start.ToString(Fmt, CultureInfo.InvariantCulture)}&stop={stop.ToString(Fmt, CultureInfo.InvariantCulture)}");
     }
 
     private static readonly System.Text.RegularExpressions.Regex MetaCategory = new(
