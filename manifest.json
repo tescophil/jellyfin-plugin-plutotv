@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.1.11.12",
+        "changelog": "## Changes\n\n- **See what's streaming.** A chip at the top of the plugin's settings page shows how many Pluto streams are running\n  right now, on every tab. Click it to jump to the new **Streaming now** box on the Channels tab, which lists each\n  stream with its region, how long it has been running, the CPU its ffmpeg is using and who is watching it (user\n  and device). A stream nobody is watching is either recording or about to be stopped by the idle guard.\n- **CPU bar.** Under the list, a bar from 0 to 100% shows the plugin's CPU use (its ffmpegs) in blue and the rest of\n  the system in orange, with the figures underneath. Both are a share of the whole machine, so 100% means every core\n  is busy. The plugin's own work inside Jellyfin can't be measured on its own, so it is counted in the orange part.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.11/pluto-tv_1.1.11.12.zip",
+        "checksum": "236e78ad890ec3bff33c0d849416132b",
+        "timestamp": "2026-12-09T16:50:45Z"
+      },
+      {
+        "version": "1.1.11.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n## Changes\n\n- **See what's streaming.** A chip at the top of the plugin's settings page shows how many Pluto streams are running\n  right now, on every tab. Click it to jump to the new **Streaming now** box on the Channels tab, which lists each\n  stream with its region, how long it has been running, the CPU its ffmpeg is using and who is watching it (user\n  and device). A stream nobody is watching is either recording or about to be stopped by the idle guard.\n- **CPU bar.** Under the list, a bar from 0 to 100% shows the plugin's CPU use (its ffmpegs) in blue and the rest of\n  the system in orange, with the figures underneath. Both are a share of the whole machine, so 100% means every core\n  is busy. The plugin's own work inside Jellyfin can't be measured on its own, so it is counted in the orange part.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.11/pluto-tv_1.1.11.11.zip",
+        "checksum": "d2bed9d3e331b7ff50f7f85d82734f1d",
+        "timestamp": "2026-12-09T16:50:45Z"
+      },
+      {
         "version": "1.1.10.12",
         "changelog": "## Changes\n\n- **Watching two channels at once works.** Every stream used to share one Pluto session, and Pluto plays only one\n  channel per session. Starting a second stream stalled the first; it came back after 20-30 seconds and then dropped\n  back to the guide. Each stream now opens its own Pluto session and keeps it for any restarts.\n- **Channels with the same name are told apart.** Pluto sometimes lists two channels with the same name in one region\n  (the UK has two \"Pluto TV Action\"). The one with the lower Pluto channel number keeps its name and the others get\n  \" (2)\", \" (3)\"... The new names appear after the next channel refresh.",
         "targetAbi": "12.0.0.0",
