@@ -130,7 +130,7 @@ public class StreamRemuxer
     /// </summary>
     /// <param name="getUrl">Returns a stream URL; the argument is true when a brand-new Pluto session is wanted.</param>
     public async Task CopyToAsync(
-        Func<bool, CancellationToken, Task<string>> getUrl, string userAgent, Stream output, string label, CancellationToken ct)
+        Func<bool, CancellationToken, Task<string>> getUrl, string userAgent, Stream output, string label, CancellationToken ct, ActiveStream? active = null)
     {
         var offset = 0.0;
         var quickFailures = 0;
@@ -156,7 +156,7 @@ public class StreamRemuxer
             }
 
             var runStarted = Environment.TickCount64;
-            var (sent, exitCode, errors) = await RunOnceAsync(url, userAgent, offset, video, output, label, ct).ConfigureAwait(false);
+            var (sent, exitCode, errors) = await RunOnceAsync(url, userAgent, offset, video, output, label, active, ct).ConfigureAwait(false);
             if (ct.IsCancellationRequested)
             {
                 break;
@@ -209,7 +209,7 @@ public class StreamRemuxer
 
     /// <summary>Runs one ffmpeg. Returns the seconds of media it sent, its exit code and any error lines.</summary>
     private async Task<(double Sent, int ExitCode, string Errors)> RunOnceAsync(
-        string url, string userAgent, double offset, VideoPlan video, Stream output, string label, CancellationToken ct)
+        string url, string userAgent, double offset, VideoPlan video, Stream output, string label, ActiveStream? active, CancellationToken ct)
     {
         var psi = new ProcessStartInfo
         {
@@ -227,6 +227,7 @@ public class StreamRemuxer
 
         using var proc = new Process { StartInfo = psi };
         proc.Start();
+        active?.SetFfmpeg(proc);
         _logger.LogInformation(
             "Pluto stream started for {Channel} (ffmpeg pid {Pid}, offset {Offset:0.0}s)", label, proc.Id, offset);
         Activity.Add(ActivityKind.Stream, offset > 0
@@ -393,6 +394,7 @@ public class StreamRemuxer
             }
 
             await proc.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            active?.SetFfmpeg(null);
         }
 
         await feedCts.CancelAsync().ConfigureAwait(false);

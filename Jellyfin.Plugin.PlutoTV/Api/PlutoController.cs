@@ -226,10 +226,11 @@ public class PlutoController : ControllerBase
         // Also stop when Jellyfin shuts down: a live stream never ends by itself, and an open request would hold up
         // the shutdown until systemd gives up and kills the server.
         using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.ApplicationStopping);
+        using var running = ActiveStreams.Start(name, spec.Code, channelId);
         var guard = StopWhenUnwatchedAsync(name, streamCts);
         try
         {
-            await _remuxer.CopyToAsync(GetUrl, PlutoClient.UserAgent, Response.Body, name, streamCts.Token).ConfigureAwait(false);
+            await _remuxer.CopyToAsync(GetUrl, PlutoClient.UserAgent, Response.Body, name, streamCts.Token, running).ConfigureAwait(false);
         }
         finally
         {
@@ -305,6 +306,48 @@ public class PlutoController : ControllerBase
     [Authorize(Policy = "RequiresElevation")]
     public IActionResult GetActivity([FromQuery] long after = 0) =>
         Ok(Activity.Since(after).Select(e => new { e.Id, e.Time, Kind = e.Kind.ToString(), e.Channel, e.Message }));
+
+    /// <summary>
+    /// The Pluto streams running right now, with who is watching each (Jellyfin sessions playing that channel).
+    /// A stream with no one watching is usually a recording, or one the idle guard is about to stop.
+    /// </summary>
+    [HttpGet("Streams")]
+    [Authorize(Policy = "RequiresElevation")]
+    public IActionResult GetStreams()
+    {
+        static string Listed(string n) => n.Replace(',', ' ').Trim();
+        var playing = _sessions.Sessions
+            .Where(s => s.NowPlayingItem?.Type == Jellyfin.Data.Enums.BaseItemKind.TvChannel)
+            .Select(s => new
+            {
+                Channel = s.NowPlayingItem.Name?.Trim() ?? string.Empty,
+                Who = string.IsNullOrEmpty(s.DeviceName) ? (s.UserName ?? "Someone") : $"{s.UserName ?? "Someone"} ({s.DeviceName})"
+            })
+            .ToList();
+        var now = DateTime.UtcNow;
+        var streams = ActiveStreams.List().Select(s =>
+        {
+            var (pid, cpu) = s.Ffmpeg();
+            return new
+            {
+                s.Name,
+                s.Region,
+                s.Started,
+                Seconds = (long)(now - s.Started).TotalSeconds,
+                FfmpegPid = pid,
+                FfmpegCpu = cpu,
+                Watchers = playing.Where(p => string.Equals(p.Channel, Listed(s.Name), StringComparison.OrdinalIgnoreCase))
+                    .Select(p => p.Who).Distinct().ToList()
+            };
+        }).ToList();
+        return Ok(new
+        {
+            Streams = streams,
+            FfmpegCpu = streams.Sum(s => s.FfmpegCpu ?? 0),
+            JellyfinCpu = ActiveStreams.JellyfinPercent(),
+            Cores = Environment.ProcessorCount
+        });
+    }
 
     [HttpPost("Activity/Clear")]
     [Authorize(Policy = "RequiresElevation")]

@@ -21,6 +21,14 @@
         #PlutoConfigPage .ptv-dot { width: .6em; height: .6em; border-radius: 50%; background: #888; }
         #PlutoConfigPage .ptv-chip.ok .ptv-dot { background: #3cb45a; }
         #PlutoConfigPage .ptv-chip.warn .ptv-dot { background: #e6aa28; }
+        #PlutoConfigPage .ptv-chip.live .ptv-dot { background: #42a5f5; box-shadow: 0 0 0 3px rgba(66,165,245,.3); }
+        #PlutoConfigPage #streamChip { margin-left: 0; cursor: pointer; color: inherit; font: inherit; font-size: .9em; }
+        #PlutoConfigPage .ptv-streams h3 { margin: 0 0 .5em; font-size: 1em; display: flex; align-items: center; gap: .4em; }
+        #PlutoConfigPage .ptv-streams .material-icons { color: #42a5f5; font-size: 1.3em; }
+        #PlutoConfigPage .ptv-stream { display: flex; flex-wrap: wrap; gap: .2em 1em; padding: .45em 0; border-top: 1px solid rgba(128,128,128,.15); }
+        #PlutoConfigPage .ptv-stream:first-of-type { border-top: 0; }
+        #PlutoConfigPage .ptv-stream .nm { font-weight: 600; min-width: 12em; }
+        #PlutoConfigPage .ptv-stream .meta { opacity: .7; }
 
         #PlutoConfigPage .ptv-tabs { display: flex; flex-wrap: wrap; gap: .2em; margin: 0 0 1.3em; border-bottom: 1px solid var(--ptv-line); }
         #PlutoConfigPage .ptv-tab { background: none; border: 0; border-bottom: 3px solid transparent; color: inherit; opacity: .65;
@@ -163,6 +171,9 @@
                 <div id="liveTvChip" class="ptv-chip" title="The plugin adds its channels and guide to Jellyfin's Live TV by itself">
                     <span class="ptv-dot"></span><span id="liveTvChipText">Checking Live TV...</span>
                 </div>
+                <button type="button" id="streamChip" class="ptv-chip" title="Pluto streams the plugin is sending to Jellyfin right now">
+                    <span class="ptv-dot"></span><span id="streamChipText">Streams: ...</span>
+                </button>
             </div>
 
             <div class="ptv-tabs" role="tablist">
@@ -193,6 +204,12 @@
                         <div id="progressText" class="ptv-progress-text"></div>
                     </div>
                     <div id="actionMessage" class="ptv-sub" style="flex:1 1 100%;color:var(--ptv-accent)"></div>
+                </div>
+
+                <div id="streamsCard" class="ptv-card ptv-streams" style="display:block">
+                    <h3><span class="material-icons sensors" aria-hidden="true"></span><span id="streamsTitle">Streaming now</span></h3>
+                    <div id="streamRows"></div>
+                    <div id="cpuLine" class="ptv-sub" style="margin-top:.5em"></div>
                 </div>
 
                 <div id="countLine" class="ptv-stats"></div>
@@ -832,6 +849,51 @@
 
             function refreshStatus() { return api('PlutoTV/Status').then(renderStatus); }
 
+            // ---------- active streams ----------
+            var streamPoll = null;
+            function ago(sec) {
+                if (sec < 60) { return 'just started'; }
+                var m = Math.floor(sec / 60), h = Math.floor(m / 60);
+                return 'for ' + (h ? h + 'h ' + (m % 60) + 'm' : m + ' min');
+            }
+            function pct(v) { return v == null ? '?' : (v < 10 ? v.toFixed(1) : Math.round(v)) + '%'; }
+            function renderStreams(r) {
+                r = r || {};
+                var list = r.Streams || [];
+                var n = list.length;
+                el('streamChip').className = 'ptv-chip' + (n ? ' live' : '');
+                el('streamChipText').textContent = n === 1 ? '1 stream active' : n + ' streams active';
+                el('streamsTitle').textContent = 'Streaming now (' + n + ')';
+                var rows = el('streamRows');
+                rows.innerHTML = '';
+                list.forEach(function (s) {
+                    var row = document.createElement('div'); row.className = 'ptv-stream';
+                    var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = s.Name;
+                    var meta = document.createElement('span'); meta.className = 'meta';
+                    var who = s.Watchers && s.Watchers.length ? 'watched by ' + s.Watchers.join(', ') : 'no one watching (recording, or stopping soon)';
+                    var cpu = s.FfmpegCpu == null ? 'ffmpeg restarting' : 'ffmpeg ' + pct(s.FfmpegCpu) + ' CPU';
+                    meta.textContent = (s.Region || '').toUpperCase() + ' - ' + ago(s.Seconds || 0) + ' - ' + cpu + ' - ' + who;
+                    row.appendChild(nm); row.appendChild(meta);
+                    rows.appendChild(row);
+                });
+                if (!n) {
+                    var none = document.createElement('div'); none.className = 'ptv-stream meta'; none.style.opacity = '.7';
+                    none.textContent = 'Nothing is streaming right now.';
+                    rows.appendChild(none);
+                }
+                el('cpuLine').textContent = 'CPU (share of the whole machine, ' + (r.Cores || '?') + ' cores): Pluto ffmpeg ' + pct(r.FfmpegCpu || 0)
+                    + ' - Jellyfin server ' + pct(r.JellyfinCpu)
+                    + '. The plugin\'s own work (following the playlist, decrypting) runs inside Jellyfin and is part of that figure,'
+                    + ' along with the rest of Jellyfin (Jellyfin\'s own transcoding for a player runs in another ffmpeg and is not counted).';
+            }
+            function pollStreams() { return api('PlutoTV/Streams').then(renderStreams, function () { }); }
+            function startStreams() { if (!streamPoll) { pollStreams(); streamPoll = setInterval(pollStreams, 5000); } }
+            function stopStreams() { if (streamPoll) { clearInterval(streamPoll); streamPoll = null; } }
+            el('streamChip').addEventListener('click', function () {
+                showTab('channels');
+                el('streamsCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            });
+
             // ---------- settings ----------
             var sourceFields = ['KnownRegions', 'BootUrl', 'BootParameters', 'ChannelsUrl', 'GuideChannelsUrl', 'CategoriesUrl', 'StreamTemplate', 'UserAgent'];
             var textFields = ['Regions', 'ServerBaseUrl', 'GroupBy', 'VideoMode', 'ExcludeGroups', 'ExcludeChannels', 'CategoryRules'].concat(sourceFields);
@@ -908,10 +970,12 @@
                 if (!adv && ['lineup', 'health', 'livetv', 'sources'].indexOf(tab) >= 0) { tab = 'channels'; }
                 showTab(tab);
                 loadConfig();
+                startStreams();
             });
             page.addEventListener('pagehide', function () {
                 if (poll) { clearInterval(poll); poll = null; }
                 stopActivity();
+                stopStreams();
             });
         })();
     </script>
