@@ -29,6 +29,14 @@
         #PlutoConfigPage .ptv-stream:first-of-type { border-top: 0; }
         #PlutoConfigPage .ptv-stream .nm { font-weight: 600; min-width: 12em; }
         #PlutoConfigPage .ptv-stream .meta { opacity: .7; }
+        #PlutoConfigPage .ptv-cpu { margin-top: .7em; }
+        #PlutoConfigPage .ptv-cpubar { display: flex; width: 100%; height: 14px; border-radius: 7px; overflow: hidden; background: rgba(128,128,128,.18); }
+        #PlutoConfigPage .ptv-cpubar .seg { height: 100%; width: 0; transition: width .6s ease; }
+        #PlutoConfigPage .ptv-cpu .plugin { background: #42a5f5; }
+        #PlutoConfigPage .ptv-cpu .rest { background: #ffa726; }
+        #PlutoConfigPage .ptv-cpulegend { display: flex; flex-wrap: wrap; gap: .3em 1.4em; margin-top: .4em; font-size: .88em; align-items: center; }
+        #PlutoConfigPage .ptv-cpulegend i { display: inline-block; width: .8em; height: .8em; border-radius: 2px; margin-right: .4em; vertical-align: -.05em; }
+        #PlutoConfigPage .ptv-cpulegend .ptv-sub { margin-left: auto; }
 
         #PlutoConfigPage .ptv-tabs { display: flex; flex-wrap: wrap; gap: .2em; margin: 0 0 1.3em; border-bottom: 1px solid var(--ptv-line); }
         #PlutoConfigPage .ptv-tab { background: none; border: 0; border-bottom: 3px solid transparent; color: inherit; opacity: .65;
@@ -209,7 +217,14 @@
                 <div id="streamsCard" class="ptv-card ptv-streams" style="display:block">
                     <h3><span class="material-icons sensors" aria-hidden="true"></span><span id="streamsTitle">Streaming now</span></h3>
                     <div id="streamRows"></div>
-                    <div id="cpuLine" class="ptv-sub" style="margin-top:.5em"></div>
+                    <div class="ptv-cpu" title="CPU use of the whole machine, all cores together (100% = every core busy)">
+                        <div class="ptv-cpubar"><div id="cpuPlugin" class="seg plugin"></div><div id="cpuRest" class="seg rest"></div></div>
+                        <div class="ptv-cpulegend">
+                            <span><i class="plugin"></i>Pluto plugin <b id="cpuPluginText">-</b></span>
+                            <span><i class="rest"></i>Rest of system <b id="cpuRestText">-</b></span>
+                            <span class="ptv-sub" id="cpuTotalText"></span>
+                        </div>
+                    </div>
                 </div>
 
                 <div id="countLine" class="ptv-stats"></div>
@@ -881,10 +896,14 @@
                     none.textContent = 'Nothing is streaming right now.';
                     rows.appendChild(none);
                 }
-                el('cpuLine').textContent = 'CPU (share of the whole machine, ' + (r.Cores || '?') + ' cores): Pluto ffmpeg ' + pct(r.FfmpegCpu || 0)
-                    + ' - Jellyfin server ' + pct(r.JellyfinCpu)
-                    + '. The plugin\'s own work (following the playlist, decrypting) runs inside Jellyfin and is part of that figure,'
-                    + ' along with the rest of Jellyfin (Jellyfin\'s own transcoding for a player runs in another ffmpeg and is not counted).';
+                var plugin = Math.max(0, Math.min(100, r.FfmpegCpu || 0));
+                var total = r.MachineCpu == null ? null : Math.max(plugin, Math.min(100, r.MachineCpu));
+                var rest = total == null ? null : total - plugin;
+                el('cpuPlugin').style.width = plugin + '%';
+                el('cpuRest').style.width = (rest || 0) + '%';
+                el('cpuPluginText').textContent = pct(plugin);
+                el('cpuRestText').textContent = rest == null ? 'n/a' : pct(rest);
+                el('cpuTotalText').textContent = 'CPU ' + (total == null ? '?' : pct(total)) + ' of ' + (r.Cores || '?') + ' cores';
             }
             function pollStreams() { return api('PlutoTV/Streams').then(renderStreams, function () { }); }
             function startStreams() { if (!streamPoll) { pollStreams(); streamPoll = setInterval(pollStreams, 5000); } }

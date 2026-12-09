@@ -345,6 +345,7 @@ public class PlutoController : ControllerBase
             Streams = streams,
             FfmpegCpu = streams.Sum(s => s.FfmpegCpu ?? 0),
             JellyfinCpu = ActiveStreams.JellyfinPercent(),
+            MachineCpu = ActiveStreams.MachinePercent(),
             Cores = Environment.ProcessorCount
         });
     }

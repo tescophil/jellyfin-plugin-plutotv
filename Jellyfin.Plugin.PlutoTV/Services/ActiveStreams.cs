@@ -149,6 +149,60 @@ public static class ActiveStreams
     /// <summary>The running streams, oldest first.</summary>
     public static IReadOnlyList<ActiveStream> List() => Streams.Values.OrderBy(s => s.Started).ToList();
 
+    private static readonly object MachineLock = new();
+    private static DateTime _machineAt;
+    private static (long Busy, long Total)? _machineLast;
+    private static double? _machinePercent;
+
+    /// <summary>
+    /// CPU use of the whole machine (percent, all cores together), from /proc/stat. Null where that file isn't
+    /// there (not Linux). Readings closer than 2 seconds reuse the last value.
+    /// </summary>
+    public static double? MachinePercent()
+    {
+        lock (MachineLock)
+        {
+            if (_machinePercent != null && (DateTime.UtcNow - _machineAt).TotalSeconds < 2)
+            {
+                return _machinePercent;
+            }
+
+            try
+            {
+                var line = File.ReadLines("/proc/stat").FirstOrDefault(l => l.StartsWith("cpu ", StringComparison.Ordinal));
+                if (line == null)
+                {
+                    return null;
+                }
+
+                // cpu user nice system idle iowait irq softirq steal ...
+                var f = line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(1)
+                    .Select(v => long.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                var total = f.Take(Math.Min(f.Length, 8)).Sum();
+                var idle = f[3] + (f.Length > 4 ? f[4] : 0);
+                var now = (Busy: total - idle, Total: total);
+                double percent;
+                if (_machineLast is { } last && now.Total > last.Total)
+                {
+                    percent = 100.0 * (now.Busy - last.Busy) / (now.Total - last.Total);
+                }
+                else
+                {
+                    percent = now.Total > 0 ? 100.0 * now.Busy / now.Total : 0;
+                }
+
+                _machineLast = now;
+                _machineAt = DateTime.UtcNow;
+                _machinePercent = Math.Clamp(percent, 0, 100);
+                return _machinePercent;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or OverflowException or IndexOutOfRangeException)
+            {
+                return null;
+            }
+        }
+    }
+
     /// <summary>
     /// CPU use of the whole Jellyfin server process (percent of the machine). The plugin's own work (following the
     /// playlist, decrypting, fixing timestamps) runs inside it and can't be measured on its own.
