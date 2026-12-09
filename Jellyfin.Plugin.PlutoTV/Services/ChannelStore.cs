@@ -171,6 +171,7 @@ public class ChannelStore
         EnsureLoaded();
         lock (_lock)
         {
+            NumberDuplicateNames(channels);
             _state.Channels = channels;
             _state.LastRefresh = DateTimeOffset.UtcNow;
             var keys = channels.Select(c => c.Key).ToHashSet();
@@ -192,6 +193,34 @@ public class ChannelStore
             }
 
             Save();
+        }
+    }
+
+    /// <summary>
+    /// Pluto sometimes lists two channels with the same name in one region (UK has two "Pluto TV Action"). In
+    /// Jellyfin they look identical, so the second and later ones get " (2)", " (3)"... The one with the lowest
+    /// Pluto channel number keeps the plain name, so the names stay the same from one refresh to the next.
+    /// </summary>
+    internal static void NumberDuplicateNames(List<PlutoChannel> channels)
+    {
+        static string Norm(string n) => n.Replace(',', ' ').Trim();
+        var taken = channels.Select(c => c.Region + "|" + Norm(c.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in channels
+                     .GroupBy(c => c.Region + "|" + Norm(c.Name), StringComparer.OrdinalIgnoreCase)
+                     .Where(g => g.Count() > 1))
+        {
+            var n = 1;
+            foreach (var dup in group.OrderBy(c => c.Number <= 0 ? int.MaxValue : c.Number).ThenBy(c => c.PlutoId, StringComparer.Ordinal).Skip(1))
+            {
+                string name;
+                do
+                {
+                    name = $"{Norm(dup.Name)} ({++n})";
+                }
+                while (!taken.Add(dup.Region + "|" + name));
+
+                dup.Name = name;
+            }
         }
     }
 
