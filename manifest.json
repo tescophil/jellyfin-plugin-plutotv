@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.1.10.12",
+        "changelog": "## Changes\n\n- **Watching two channels at once works.** Every stream used to share one Pluto session, and Pluto plays only one\n  channel per session. Starting a second stream stalled the first; it came back after 20-30 seconds and then dropped\n  back to the guide. Each stream now opens its own Pluto session and keeps it for any restarts.\n- **Channels with the same name are told apart.** Pluto sometimes lists two channels with the same name in one region\n  (the UK has two \"Pluto TV Action\"). The one with the lower Pluto channel number keeps its name and the others get\n  \" (2)\", \" (3)\"... The new names appear after the next channel refresh.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.10/pluto-tv_1.1.10.12.zip",
+        "checksum": "80206cc607b8e1c4604adf4968e484a2",
+        "timestamp": "2026-12-09T13:40:46Z"
+      },
+      {
+        "version": "1.1.10.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n## Changes\n\n- **Watching two channels at once works.** Every stream used to share one Pluto session, and Pluto plays only one\n  channel per session. Starting a second stream stalled the first; it came back after 20-30 seconds and then dropped\n  back to the guide. Each stream now opens its own Pluto session and keeps it for any restarts.\n- **Channels with the same name are told apart.** Pluto sometimes lists two channels with the same name in one region\n  (the UK has two \"Pluto TV Action\"). The one with the lower Pluto channel number keeps its name and the others get\n  \" (2)\", \" (3)\"... The new names appear after the next channel refresh.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.10/pluto-tv_1.1.10.11.zip",
+        "checksum": "3c8aed07684f9572e8d95dc8ffd73946",
+        "timestamp": "2026-12-09T13:40:46Z"
+      },
+      {
         "version": "1.1.9.12",
         "changelog": "## Changes\n\n- **The guide no longer runs dry in the afternoon.** Pluto only gives out about 12 hours of guide data per request,\n  however many hours are asked for, so the 3am refresh left the guide empty by mid-afternoon. The plugin now asks for\n  the guide in 12-hour pieces and joins them, so **Hours of guide data** (default 48) really is what you get. The\n  refresh schedule is unchanged: at startup and every day at 3am.\n- The Log tab shows how many hours of guide each region got.",
         "targetAbi": "12.0.0.0",
