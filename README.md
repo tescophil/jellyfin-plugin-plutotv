@@ -37,6 +37,11 @@ restart Jellyfin, click **Refresh Channels** on the plugin's home page and you'r
 - **Channels listed A to Z**, without channel numbers, in the plugin and in Jellyfin's guide.
 - **A proper channel manager** inside Jellyfin: searchable, sortable, filterable table with logos, descriptions,
   status and checkboxes, and totals you can click to filter (screenshots below).
+- **Active streams and CPU at a glance.** A chip at the top of the settings page shows how many Pluto streams are
+  running right now. The **Streaming now** box on the Channels tab lists each one with its region, how long it has
+  been running, the CPU its ffmpeg is using and who is watching it (user and device). Below the list, a CPU bar
+  shows the plugin's share of the machine in blue and the rest of the system in orange (100% means every core is
+  busy). The plugin's work inside Jellyfin itself can't be measured on its own, so it is counted in the orange part.
 - **A live activity log** on the Log tab: timestamped and colour-coded, it shows streams starting and stopping, ad
   breaks, stitching between pieces, silence fills, refreshes and every channel that fails its check.
 - **A simple settings page.** Only Channels and Log show by default; **Show advanced** reveals the lineup, stream
@@ -45,9 +50,9 @@ restart Jellyfin, click **Refresh Channels** on the plugin's home page and you'r
 - **Generated icons** with the channel name for channels that have no logo.
 - **Configurable data sources**, in case Pluto changes its web addresses.
 
-| Working channels (default view) | Every channel, with the Available ones greyed out |
+| Three streams running, filtered to Working channels | One stream running, every channel listed (Available ones greyed out) |
 | :---: | :---: |
-| ![Channels tab filtered to Working](docs/images/channels-working.png) | ![Channels tab showing all statuses](docs/images/channels-all.png) |
+| ![Channels tab with three active streams and the CPU bar](docs/images/channels-streaming-3.png) | ![Channels tab with one active stream, showing all statuses](docs/images/channels-streaming-1.png) |
 
 Each channel is in one of these states:
 
