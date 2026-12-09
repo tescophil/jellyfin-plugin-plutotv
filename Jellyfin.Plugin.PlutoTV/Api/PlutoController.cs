@@ -141,7 +141,9 @@ public class PlutoController : ControllerBase
 
         try
         {
-            var session = await _client.GetSessionAsync(spec, Cfg.ClientId, false, ct).ConfigureAwait(false);
+            // Every stream gets a Pluto session of its own: Pluto plays one channel per session, so two streams on
+            // one session knock each other off.
+            var session = await _client.OpenSessionAsync(spec, Guid.NewGuid().ToString(), ct).ConfigureAwait(false);
             Response.Headers.CacheControl = "no-store";
             return Redirect(_client.BuildStreamUrl(session, channelId));
         }
@@ -183,10 +185,14 @@ public class PlutoController : ControllerBase
         }
 
         // Open the first session before answering, so a Pluto outage gives Jellyfin a clean error.
+        // Every stream gets a Pluto session (and client id) of its own, kept for its restarts. Pluto plays one channel
+        // per session: with one shared session, starting a second stream stalled the first, its restart opened a new
+        // shared session, and that in turn knocked the second one off.
+        var streamClientId = Guid.NewGuid().ToString();
         string firstUrl;
         try
         {
-            var session = await _client.GetSessionAsync(spec, Cfg.ClientId, false, ct).ConfigureAwait(false);
+            var session = await _client.OpenSessionAsync(spec, streamClientId, ct).ConfigureAwait(false);
             firstUrl = _client.BuildStreamUrl(session, channelId);
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
@@ -205,7 +211,7 @@ public class PlutoController : ControllerBase
                 return firstUrl;
             }
 
-            var session = await _client.GetSessionAsync(spec, Cfg.ClientId, true, token).ConfigureAwait(false);
+            var session = await _client.OpenSessionAsync(spec, streamClientId, token).ConfigureAwait(false);
             return _client.BuildStreamUrl(session, channelId);
         }
 
