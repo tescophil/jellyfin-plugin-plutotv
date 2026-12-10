@@ -25,10 +25,16 @@
         #PlutoConfigPage #streamChip { margin-left: 0; cursor: pointer; color: inherit; font: inherit; font-size: .9em; }
         #PlutoConfigPage .ptv-streams h3 { margin: 0 0 .5em; font-size: 1em; display: flex; align-items: center; gap: .4em; }
         #PlutoConfigPage .ptv-streams .material-icons { color: #42a5f5; font-size: 1.3em; }
-        #PlutoConfigPage .ptv-stream { display: flex; flex-wrap: wrap; gap: .2em 1em; padding: .45em 0; border-top: 1px solid rgba(128,128,128,.15); }
+        #PlutoConfigPage .ptv-stream { display: flex; flex-wrap: nowrap; gap: .2em .6em; padding: .45em 0; border-top: 1px solid rgba(128,128,128,.15); }
         #PlutoConfigPage .ptv-stream:first-of-type { border-top: 0; }
         #PlutoConfigPage .ptv-stream .nm { font-weight: 600; min-width: 12em; }
         #PlutoConfigPage .ptv-stream .meta { opacity: .7; }
+        #PlutoConfigPage .ptv-stream .st { flex: 0 0 2.2em; display: flex; flex-direction: column; align-items: center; gap: .15em; padding-top: .05em; }
+        #PlutoConfigPage .ptv-stream .st .material-icons { font-size: 1.4em; }
+        #PlutoConfigPage .ptv-stream .st .watch { color: #3cb45a; }
+        #PlutoConfigPage .ptv-stream .st .rec { color: #e53935; }
+        #PlutoConfigPage .ptv-stream .st .idle { color: #e6aa28; }
+        #PlutoConfigPage .ptv-stream .info { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: .2em 1em; }
         #PlutoConfigPage .ptv-cpu { margin-top: .7em; }
         #PlutoConfigPage .ptv-cpubar { display: flex; width: 100%; height: 14px; border-radius: 7px; overflow: hidden; background: rgba(128,128,128,.18); }
         #PlutoConfigPage .ptv-cpubar .seg { height: 100%; width: 0; transition: width .6s ease; }
@@ -904,9 +910,20 @@
                         }
                     }
                     var who = parts.join(', ');
+                    // Status column: green eye = watched, red dot = recording, amber hourglass = neither (stopping soon).
+                    var st = document.createElement('span'); st.className = 'st';
+                    function icon(name, cls, tip) {
+                        var i = document.createElement('span'); i.className = 'material-icons ' + cls; i.textContent = name; i.title = tip;
+                        st.appendChild(i);
+                    }
+                    if (s.Watchers && s.Watchers.length) { icon('visibility', 'watch', 'Being watched'); }
+                    if (s.Recording && s.Recording.length) { icon('fiber_manual_record', 'rec', 'Recording'); }
+                    if (!st.childNodes.length) { icon('hourglass_bottom', 'idle', 'Not watched or recorded - stopping soon'); }
                     var cpu = s.FfmpegCpu == null ? 'ffmpeg restarting' : 'ffmpeg ' + pct(s.FfmpegCpu) + ' CPU';
                     meta.textContent = (s.Region || '').toUpperCase() + ' - ' + ago(s.Seconds || 0) + ' - ' + cpu + ' - ' + who;
-                    row.appendChild(nm); row.appendChild(meta);
+                    var info = document.createElement('div'); info.className = 'info';
+                    info.appendChild(nm); info.appendChild(meta);
+                    row.appendChild(st); row.appendChild(info);
                     rows.appendChild(row);
                 });
                 if (!n) {
