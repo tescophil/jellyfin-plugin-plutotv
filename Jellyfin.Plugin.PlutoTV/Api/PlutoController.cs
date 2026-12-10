@@ -227,7 +227,7 @@ public class PlutoController : ControllerBase
         // the shutdown until systemd gives up and kills the server.
         using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.ApplicationStopping);
         using var running = ActiveStreams.Start(name, spec.Code, channelId);
-        var guard = StopWhenUnwatchedAsync(name, streamCts);
+        var guard = StopWhenUnwatchedAsync(name, streamCts, running);
         try
         {
             await _remuxer.CopyToAsync(GetUrl, PlutoClient.UserAgent, Response.Body, name, streamCts.Token, running).ConfigureAwait(false);
@@ -242,7 +242,7 @@ public class PlutoController : ControllerBase
     /// <summary>How long a stream may run with no one watching its channel and nothing recording.</summary>
     internal static TimeSpan UnwatchedLimit { get; set; } = TimeSpan.FromMinutes(2);
 
-    private async Task StopWhenUnwatchedAsync(string name, CancellationTokenSource stream)
+    private async Task StopWhenUnwatchedAsync(string name, CancellationTokenSource stream, ActiveStream running)
     {
         var check = TimeSpan.FromSeconds(30);
         var unwatchedSince = DateTime.UtcNow;
@@ -254,8 +254,14 @@ public class PlutoController : ControllerBase
                 if (await InUseAsync(name, stream.Token).ConfigureAwait(false))
                 {
                     unwatchedSince = DateTime.UtcNow;
+                    running.IdleSince = null;
                 }
-                else if (DateTime.UtcNow - unwatchedSince >= UnwatchedLimit)
+                else
+                {
+                    running.IdleSince ??= unwatchedSince;
+                }
+
+                if (running.IdleSince != null && DateTime.UtcNow - unwatchedSince >= UnwatchedLimit)
                 {
                     _logger.LogInformation(
                         "Pluto stream for {Channel}: no one is watching this channel and nothing is recording; stopping it", name);
@@ -288,8 +294,10 @@ public class PlutoController : ControllerBase
                 return true;
             }
 
-            var timers = await _liveTv.GetTimers(new TimerQuery(), ct).ConfigureAwait(false);
-            return timers.Items.Any(t => t.Status == RecordingStatus.InProgress);
+            // Only a recording of this channel keeps it going (before 1.1.12 any recording kept every stream alive).
+            // A recording whose channel we can't name might be this one: keep it then.
+            var recordings = await RecordingNowAsync(ct).ConfigureAwait(false);
+            return recordings.Any(r => string.Equals(r.Channel, ours, StringComparison.OrdinalIgnoreCase) || !known.Contains(r.Channel));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -297,6 +305,19 @@ public class PlutoController : ControllerBase
             _logger.LogDebug(ex, "Could not check whether Live TV is in use");
             return true;
         }
+    }
+
+    /// <summary>Jellyfin's Live TV recordings in progress right now: channel name (as Jellyfin lists it), programme, end.</summary>
+    private async Task<List<(string Channel, string Title, DateTime? Ends)>> RecordingNowAsync(CancellationToken ct)
+    {
+        var timers = await _liveTv.GetTimers(new TimerQuery(), ct).ConfigureAwait(false);
+        return timers.Items
+            .Where(t => t.Status == RecordingStatus.InProgress)
+            .Select(t => (
+                Channel: t.ChannelName?.Trim() ?? string.Empty,
+                Title: t.Name ?? string.Empty,
+                Ends: t.EndDate == default ? (DateTime?)null : t.EndDate.AddSeconds(Math.Max(0, t.PostPaddingSeconds))))
+            .ToList();
     }
 
     // ---- admin endpoints (settings page) ----
@@ -313,8 +334,19 @@ public class PlutoController : ControllerBase
     /// </summary>
     [HttpGet("Streams")]
     [Authorize(Policy = "RequiresElevation")]
-    public IActionResult GetStreams()
+    public async Task<IActionResult> GetStreams(CancellationToken ct)
     {
+        List<(string Channel, string Title, DateTime? Ends)>? recordings;
+        try
+        {
+            recordings = await RecordingNowAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Could not read Live TV recordings");
+            recordings = null;
+        }
+
         static string Listed(string n) => n.Replace(',', ' ').Trim();
         var playing = _sessions.Sessions
             .Where(s => s.NowPlayingItem?.Type == Jellyfin.Data.Enums.BaseItemKind.TvChannel)
@@ -337,7 +369,10 @@ public class PlutoController : ControllerBase
                 FfmpegPid = pid,
                 FfmpegCpu = cpu,
                 Watchers = playing.Where(p => string.Equals(p.Channel, Listed(s.Name), StringComparison.OrdinalIgnoreCase))
-                    .Select(p => p.Who).Distinct().ToList()
+                    .Select(p => p.Who).Distinct().ToList(),
+                Recording = recordings?.Where(r => string.Equals(r.Channel, Listed(s.Name), StringComparison.OrdinalIgnoreCase))
+                    .Select(r => new { r.Title, r.Ends }).ToList(),
+                IdleSeconds = s.IdleSince is { } idle ? (long?)(now - idle).TotalSeconds : null
             };
         }).ToList();
         return Ok(new
@@ -346,7 +381,9 @@ public class PlutoController : ControllerBase
             FfmpegCpu = streams.Sum(s => s.FfmpegCpu ?? 0),
             JellyfinCpu = ActiveStreams.JellyfinPercent(),
             MachineCpu = ActiveStreams.MachinePercent(),
-            Cores = Environment.ProcessorCount
+            Cores = Environment.ProcessorCount,
+            RecordingsKnown = recordings != null,
+            IdleLimitSeconds = (long)UnwatchedLimit.TotalSeconds
         });
     }
 

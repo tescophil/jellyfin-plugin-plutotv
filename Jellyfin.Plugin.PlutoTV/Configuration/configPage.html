@@ -25,10 +25,16 @@
         #PlutoConfigPage #streamChip { margin-left: 0; cursor: pointer; color: inherit; font: inherit; font-size: .9em; }
         #PlutoConfigPage .ptv-streams h3 { margin: 0 0 .5em; font-size: 1em; display: flex; align-items: center; gap: .4em; }
         #PlutoConfigPage .ptv-streams .material-icons { color: #42a5f5; font-size: 1.3em; }
-        #PlutoConfigPage .ptv-stream { display: flex; flex-wrap: wrap; gap: .2em 1em; padding: .45em 0; border-top: 1px solid rgba(128,128,128,.15); }
+        #PlutoConfigPage .ptv-stream { display: flex; flex-wrap: nowrap; gap: .2em .6em; padding: .45em 0; border-top: 1px solid rgba(128,128,128,.15); }
         #PlutoConfigPage .ptv-stream:first-of-type { border-top: 0; }
         #PlutoConfigPage .ptv-stream .nm { font-weight: 600; min-width: 12em; }
         #PlutoConfigPage .ptv-stream .meta { opacity: .7; }
+        #PlutoConfigPage .ptv-stream .st { flex: 0 0 2.2em; display: flex; flex-direction: column; align-items: center; gap: .15em; padding-top: .05em; }
+        #PlutoConfigPage .ptv-stream .st .material-icons { font-size: 1.4em; }
+        #PlutoConfigPage .ptv-stream .st .ptv-ic-watched { color: #3cb45a; }
+        #PlutoConfigPage .ptv-stream .st .ptv-ic-rec { color: #e53935; }
+        #PlutoConfigPage .ptv-stream .st .ptv-ic-idle { color: #e6aa28; }
+        #PlutoConfigPage .ptv-stream .info { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: .2em 1em; }
         #PlutoConfigPage .ptv-cpu { margin-top: .7em; }
         #PlutoConfigPage .ptv-cpubar { display: flex; width: 100%; height: 14px; border-radius: 7px; overflow: hidden; background: rgba(128,128,128,.18); }
         #PlutoConfigPage .ptv-cpubar .seg { height: 100%; width: 0; transition: width .6s ease; }
@@ -885,10 +891,40 @@
                     var row = document.createElement('div'); row.className = 'ptv-stream';
                     var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = s.Name;
                     var meta = document.createElement('span'); meta.className = 'meta';
-                    var who = s.Watchers && s.Watchers.length ? 'watched by ' + s.Watchers.join(', ') : 'no one watching (recording, or stopping soon)';
+                    var parts = [];
+                    if (s.Watchers && s.Watchers.length) { parts.push('watched by ' + s.Watchers.join(', ')); }
+                    (s.Recording || []).forEach(function (rec) {
+                        var t = 'recording ' + (rec.Title || 'a programme');
+                        if (rec.Ends) {
+                            var d = new Date(rec.Ends);
+                            if (!isNaN(d)) { t += ' (until ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ')'; }
+                        }
+                        parts.push(t);
+                    });
+                    if (!parts.length) {
+                        if (s.IdleSeconds != null) {
+                            var left = Math.max(0, (r.IdleLimitSeconds || 120) - s.IdleSeconds);
+                            parts.push('not watched or recorded - ' + (left < 45 ? 'stopping now' : 'stops in about ' + Math.max(1, Math.round(left / 60)) + ' min'));
+                        } else {
+                            parts.push(r.RecordingsKnown === false ? 'no one watching (recording, or stopping soon)' : 'no one watching');
+                        }
+                    }
+                    var who = parts.join(', ');
+                    // Status column: green eye = watched, red dot = recording, amber hourglass = neither (stopping soon).
+                    // Class names are prefixed: Jellyfin's icon font turns a bare class like 'watch' into an extra icon.
+                    var st = document.createElement('span'); st.className = 'st';
+                    function icon(name, cls, tip) {
+                        var i = document.createElement('span'); i.className = 'material-icons ' + cls; i.textContent = name; i.title = tip;
+                        st.appendChild(i);
+                    }
+                    if (s.Watchers && s.Watchers.length) { icon('visibility', 'ptv-ic-watched', 'Being watched'); }
+                    if (s.Recording && s.Recording.length) { icon('fiber_manual_record', 'ptv-ic-rec', 'Recording'); }
+                    if (!st.childNodes.length) { icon('hourglass_bottom', 'ptv-ic-idle', 'Not watched or recorded - stopping soon'); }
                     var cpu = s.FfmpegCpu == null ? 'ffmpeg restarting' : 'ffmpeg ' + pct(s.FfmpegCpu) + ' CPU';
                     meta.textContent = (s.Region || '').toUpperCase() + ' - ' + ago(s.Seconds || 0) + ' - ' + cpu + ' - ' + who;
-                    row.appendChild(nm); row.appendChild(meta);
+                    var info = document.createElement('div'); info.className = 'info';
+                    info.appendChild(nm); info.appendChild(meta);
+                    row.appendChild(st); row.appendChild(info);
                     rows.appendChild(row);
                 });
                 if (!n) {

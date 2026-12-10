@@ -34,6 +34,12 @@ public sealed class ActiveStream : IDisposable
 
     public DateTime Started { get; }
 
+    /// <summary>
+    /// When the idle guard last found no one watching this channel and nothing recording it, or null while it is in
+    /// use. The guard stops the stream once this is <see cref="Api.PlutoController.UnwatchedLimit"/> old.
+    /// </summary>
+    public DateTime? IdleSince { get; set; }
+
     /// <summary>Called by the remuxer when it starts (or stops, with null) an ffmpeg for this stream.</summary>
     public void SetFfmpeg(Process? ffmpeg)
     {
