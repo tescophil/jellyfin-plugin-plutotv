@@ -33,7 +33,7 @@
         #PlutoConfigPage .ptv-stream .st .material-icons { font-size: 1.4em; }
         #PlutoConfigPage .ptv-stream .st .ptv-ic-watched { color: #3cb45a; }
         #PlutoConfigPage .ptv-stream .st .ptv-ic-rec { color: #e53935; }
-        #PlutoConfigPage .ptv-stream .st .ptv-ic-idle { color: #26c6da; }
+        #PlutoConfigPage .ptv-stream .st .ptv-ic-idle { color: #e6aa28; }
         #PlutoConfigPage .ptv-stream .info { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: .2em 1em; }
         #PlutoConfigPage .ptv-cpu { margin-top: .7em; }
         #PlutoConfigPage .ptv-cpubar { display: flex; width: 100%; height: 14px; border-radius: 7px; overflow: hidden; background: rgba(128,128,128,.18); }
@@ -910,7 +910,7 @@
                         }
                     }
                     var who = parts.join(', ');
-                    // Status column: green eye = watched, red dot = recording, cyan crossed-out eye = neither (stopping soon).
+                    // Status column: green eye = watched, red dot = recording, amber hourglass = neither (stopping soon).
                     // Class names are prefixed: Jellyfin's icon font turns a bare class like 'watch' into an extra icon.
                     var st = document.createElement('span'); st.className = 'st';
                     function icon(name, cls, tip) {
@@ -919,7 +919,7 @@
                     }
                     if (s.Watchers && s.Watchers.length) { icon('visibility', 'ptv-ic-watched', 'Being watched'); }
                     if (s.Recording && s.Recording.length) { icon('fiber_manual_record', 'ptv-ic-rec', 'Recording'); }
-                    if (!st.childNodes.length) { icon('visibility_off', 'ptv-ic-idle', 'Not watched or recorded - stopping soon'); }
+                    if (!st.childNodes.length) { icon('hourglass_bottom', 'ptv-ic-idle', 'Not watched or recorded - stopping soon'); }
                     var cpu = s.FfmpegCpu == null ? 'ffmpeg restarting' : 'ffmpeg ' + pct(s.FfmpegCpu) + ' CPU';
                     meta.textContent = (s.Region || '').toUpperCase() + ' - ' + ago(s.Seconds || 0) + ' - ' + cpu + ' - ' + who;
                     var info = document.createElement('div'); info.className = 'info';
