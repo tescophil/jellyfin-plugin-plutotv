@@ -885,7 +885,25 @@
                     var row = document.createElement('div'); row.className = 'ptv-stream';
                     var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = s.Name;
                     var meta = document.createElement('span'); meta.className = 'meta';
-                    var who = s.Watchers && s.Watchers.length ? 'watched by ' + s.Watchers.join(', ') : 'no one watching (recording, or stopping soon)';
+                    var parts = [];
+                    if (s.Watchers && s.Watchers.length) { parts.push('watched by ' + s.Watchers.join(', ')); }
+                    (s.Recording || []).forEach(function (rec) {
+                        var t = 'recording ' + (rec.Title || 'a programme');
+                        if (rec.Ends) {
+                            var d = new Date(rec.Ends);
+                            if (!isNaN(d)) { t += ' (until ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ')'; }
+                        }
+                        parts.push(t);
+                    });
+                    if (!parts.length) {
+                        if (s.IdleSeconds != null) {
+                            var left = Math.max(0, (r.IdleLimitSeconds || 120) - s.IdleSeconds);
+                            parts.push('not watched or recorded - ' + (left < 45 ? 'stopping now' : 'stops in about ' + Math.max(1, Math.round(left / 60)) + ' min'));
+                        } else {
+                            parts.push(r.RecordingsKnown === false ? 'no one watching (recording, or stopping soon)' : 'no one watching');
+                        }
+                    }
+                    var who = parts.join(', ');
                     var cpu = s.FfmpegCpu == null ? 'ffmpeg restarting' : 'ffmpeg ' + pct(s.FfmpegCpu) + ' CPU';
                     meta.textContent = (s.Region || '').toUpperCase() + ' - ' + ago(s.Seconds || 0) + ' - ' + cpu + ' - ' + who;
                     row.appendChild(nm); row.appendChild(meta);
