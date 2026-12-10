@@ -63,7 +63,7 @@ restart Jellyfin, click **Refresh Channels** on the plugin's home page and you'r
 
 A stream that is both watched and recorded shows the eye and the dot.
 
-**Light on CPU.** The screenshot above is from a Jellyfin server on a **Raspberry Pi 4 Model B with 1 GB of RAM**,
+**Light on CPU.** The screenshot above is from a Jellyfin server on a **Raspberry Pi 4 Model B with 4 GB of RAM**,
 running seven Pluto streams at once (four people watching, three recordings) in the default Copy video mode. All
 seven together use **23% of the Pi's CPU** (each stream's ffmpeg takes 2.5 to 4%), leaving plenty of headroom.
 
