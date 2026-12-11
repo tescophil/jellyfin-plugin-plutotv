@@ -31,6 +31,7 @@ The day-to-day view. It is a table of every channel Pluto lists.
 | --- | --- |
 | Your regions | One per line: `code` or `code,ip-address`. These regions are always fetched and their channels are ticked by default. `local` uses the server's own location. For another country use an IP address located there, for example `gb,81.2.69.142`. |
 | Hours of guide data | How much guide data to fetch for ticked channels (1-72, default 48). Pluto gives out about 12 hours per request, so the plugin asks for the guide in 12-hour pieces until it has this many hours. |
+| Programme pictures in the guide | On by default. Jellyfin downloads and saves a picture for every new programme each time it refreshes its guide, which is most of Refresh Guide's time on a small server such as a Raspberry Pi. Untick it for a much quicker refresh; the guide then shows channel logos only. The first refresh after unticking updates every programme once, so it is not quicker until the one after. |
 | Also list the channels of every known region | Fetches the other regions too, so you can see and tick their channels (shown as *Available*). Switch off to fetch only your own regions. The list of regions is on the *Advanced* tab. |
 | Group channels by | Category (Movies, Sports, Kids...) or region. |
 | Use Pluto's own category lists | Replaces the per-channel category with Pluto's category lists. Recommended. |
