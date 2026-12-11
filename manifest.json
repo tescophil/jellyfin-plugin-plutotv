@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.1.14.12",
+        "changelog": "## Changes\n\n- **Quicker Refresh Guide on small servers.** New setting on the Lineup tab: **Programme pictures in the guide**.\n  Every time Jellyfin refreshes its guide it downloads and saves a picture for each new programme, thousands a day\n  with a full Pluto lineup, and on a Raspberry Pi that is most of the task's time. Untick it and the guide shows\n  channel logos only, with nothing to download. It is on by default, so nothing changes unless you untick it.\n  The first refresh after unticking still updates every programme once; the one after is the quick one.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.14/pluto-tv_1.1.14.12.zip",
+        "checksum": "dfe3360f0c2985d934907df6878c2b34",
+        "timestamp": "2026-12-11T21:15:02Z"
+      },
+      {
+        "version": "1.1.14.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n## Changes\n\n- **Quicker Refresh Guide on small servers.** New setting on the Lineup tab: **Programme pictures in the guide**.\n  Every time Jellyfin refreshes its guide it downloads and saves a picture for each new programme, thousands a day\n  with a full Pluto lineup, and on a Raspberry Pi that is most of the task's time. Untick it and the guide shows\n  channel logos only, with nothing to download. It is on by default, so nothing changes unless you untick it.\n  The first refresh after unticking still updates every programme once; the one after is the quick one.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.14/pluto-tv_1.1.14.11.zip",
+        "checksum": "d49a2e9b85422b4d158e6c9f0d798f22",
+        "timestamp": "2026-12-11T21:15:02Z"
+      },
+      {
         "version": "1.1.13.12",
         "changelog": "Release v1.1.13",
         "targetAbi": "12.0.0.0",
