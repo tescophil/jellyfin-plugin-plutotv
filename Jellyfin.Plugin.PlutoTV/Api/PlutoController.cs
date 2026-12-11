@@ -239,6 +239,14 @@ public class PlutoController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// A channel name as Jellyfin lists it, for comparing names. The playlist turns commas into spaces and puts a
+    /// no-break space after a leading number ("5 on Pluto TV") so Jellyfin doesn't cut it off as a channel number,
+    /// so Jellyfin's name has a no-break space where ours has a plain one. Any run of spaces counts as one space.
+    /// </summary>
+    internal static string Listed(string? n) =>
+        string.Join(' ', (n ?? string.Empty).Replace(',', ' ').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
     /// <summary>How long a stream may run with no one watching its channel and nothing recording.</summary>
     internal static TimeSpan UnwatchedLimit { get; set; } = TimeSpan.FromMinutes(2);
 
@@ -280,13 +288,11 @@ public class PlutoController : ControllerBase
     {
         try
         {
-            // Jellyfin names the channel after the playlist entry, where commas become spaces.
-            static string Listed(string n) => n.Replace(',', ' ').Trim();
             var ours = Listed(name);
             var known = _store.GetChannels().Select(c => Listed(c.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var playing = _sessions.Sessions
                 .Where(s => s.NowPlayingItem?.Type == Jellyfin.Data.Enums.BaseItemKind.TvChannel)
-                .Select(s => s.NowPlayingItem.Name?.Trim() ?? string.Empty);
+                .Select(s => Listed(s.NowPlayingItem.Name));
 
             // A channel name we don't recognise (renamed in Jellyfin, say) might be this stream: keep it then.
             if (playing.Any(p => string.Equals(p, ours, StringComparison.OrdinalIgnoreCase) || !known.Contains(p)))
@@ -314,7 +320,7 @@ public class PlutoController : ControllerBase
         return timers.Items
             .Where(t => t.Status == RecordingStatus.InProgress)
             .Select(t => (
-                Channel: t.ChannelName?.Trim() ?? string.Empty,
+                Channel: Listed(t.ChannelName),
                 Title: t.Name ?? string.Empty,
                 Ends: t.EndDate == default ? (DateTime?)null : t.EndDate.AddSeconds(Math.Max(0, t.PostPaddingSeconds))))
             .ToList();
@@ -347,12 +353,11 @@ public class PlutoController : ControllerBase
             recordings = null;
         }
 
-        static string Listed(string n) => n.Replace(',', ' ').Trim();
         var playing = _sessions.Sessions
             .Where(s => s.NowPlayingItem?.Type == Jellyfin.Data.Enums.BaseItemKind.TvChannel)
             .Select(s => new
             {
-                Channel = s.NowPlayingItem.Name?.Trim() ?? string.Empty,
+                Channel = Listed(s.NowPlayingItem.Name),
                 Who = string.IsNullOrEmpty(s.DeviceName) ? (s.UserName ?? "Someone") : $"{s.UserName ?? "Someone"} ({s.DeviceName})"
             })
             .ToList();
