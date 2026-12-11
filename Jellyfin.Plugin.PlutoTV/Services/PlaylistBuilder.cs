@@ -108,7 +108,7 @@ public class PlaylistBuilder
                     prog.Add(new XElement("category", new XAttribute("lang", "en"), Clean(p.Category)));
                 }
 
-                if (!string.IsNullOrEmpty(p.Icon))
+                if (cfg.GuideProgrammePictures && !string.IsNullOrEmpty(p.Icon))
                 {
                     prog.Add(new XElement("icon", new XAttribute("src", Clean(p.Icon))));
                 }
