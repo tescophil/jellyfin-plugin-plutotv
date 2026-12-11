@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.1.15.12",
+        "changelog": "## Changes\n\n- **Viewers shown on channels whose names start with a number.** On channels like \"5 on Pluto TV\", the\n  Streaming now panel said \"no one watching\" even while someone was. The playlist puts a no-break space after a\n  leading number so Jellyfin doesn't cut it off as a channel number, and the plugin compared names with a plain\n  space, so it never matched. Names now match whichever space is used, for viewers, recordings and the idle guard.\n  These streams were never stopped by mistake, but while one was being watched, the idle guard kept every other\n  unwatched stream running too. That no longer happens.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.15/pluto-tv_1.1.15.12.zip",
+        "checksum": "c2a8200288f2b858236791a4c33ce537",
+        "timestamp": "2026-12-11T22:36:15Z"
+      },
+      {
+        "version": "1.1.15.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n## Changes\n\n- **Viewers shown on channels whose names start with a number.** On channels like \"5 on Pluto TV\", the\n  Streaming now panel said \"no one watching\" even while someone was. The playlist puts a no-break space after a\n  leading number so Jellyfin doesn't cut it off as a channel number, and the plugin compared names with a plain\n  space, so it never matched. Names now match whichever space is used, for viewers, recordings and the idle guard.\n  These streams were never stopped by mistake, but while one was being watched, the idle guard kept every other\n  unwatched stream running too. That no longer happens.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.15/pluto-tv_1.1.15.11.zip",
+        "checksum": "e002ee8b8247970c3cb9acceb5b0f6a2",
+        "timestamp": "2026-12-11T22:36:15Z"
+      },
+      {
         "version": "1.1.14.12",
         "changelog": "## Changes\n\n- **Quicker Refresh Guide on small servers.** New setting on the Lineup tab: **Programme pictures in the guide**.\n  Every time Jellyfin refreshes its guide it downloads and saves a picture for each new programme, thousands a day\n  with a full Pluto lineup, and on a Raspberry Pi that is most of the task's time. Untick it and the guide shows\n  channel logos only, with nothing to download. It is on by default, so nothing changes unless you untick it.\n  The first refresh after unticking still updates every programme once; the one after is the quick one.",
         "targetAbi": "12.0.0.0",
