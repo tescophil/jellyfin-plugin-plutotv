@@ -3,8 +3,8 @@
 A Jellyfin plugin that puts [Pluto TV](https://pluto.tv)'s free live channels into Jellyfin Live TV, and
 **checks that each channel is really streaming video** before it shows up.
 
-It replaces the usual workaround of running a separate scraper and/or stream proxy. Just install the plugin,
-restart Jellyfin, click **Refresh Channels** on the plugin's home page and you're done.
+It replaces the usual workaround of running a separate scraper and/or stream proxy. Just install the plugin and
+restart Jellyfin; it fetches and checks your channels by itself and you're done.
 
 ![Pluto TV channels in the Jellyfin guide](docs/images/jellyfin-guide.png)
 
@@ -17,8 +17,8 @@ restart Jellyfin, click **Refresh Channels** on the plugin's home page and you'r
 
 ## What it does
 
-- **One-click setup.** Install the plugin, restart Jellyfin and click **Refresh Channels**. The plugin adds its own
-  tuner and guide to Jellyfin's Live TV, checks your region's channels and loads them into the guide. No URLs to
+- **One-click setup.** Install the plugin and restart Jellyfin. The plugin adds its own tuner and guide to
+  Jellyfin's Live TV, then its startup task checks your region's channels and loads them into the guide. No URLs to
   copy, no tuner or guide provider to add by hand.
 - **Fetches channels and guide data itself** - no Docker container, no files to import.
 - **Stream links that never expire.** The playlist points back at the plugin, which opens a fresh Pluto session
@@ -155,8 +155,9 @@ Manual install and building from source are covered in [docs/installation.md](do
 
 1. Install the plugin and restart Jellyfin. The plugin adds its tuner and guide to Live TV by itself; the badge at
    the top of its page says *Added to Live TV*.
-2. **Dashboard > Plugins > Pluto TV**: click **Refresh Channels**. The first run takes a few minutes; when it
-   finishes, the channels for your region appear in Live TV and the guide.
+2. Wait a few minutes. On startup the plugin's scheduled task (*Refresh Pluto TV channels and check streams*)
+   fetches and checks your region's channels, then refreshes Jellyfin's guide, and the channels appear in Live TV.
+   There's nothing to click; **Refresh Channels** on the plugin's page is only needed after you change settings.
 
 That's it. Optionally, tick extra channels from other regions on the Channels tab, or use **Show advanced** to
 change regions and other settings, then refresh again. If you used a Docker scraper or a stream proxy for Pluto

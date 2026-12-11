@@ -5,17 +5,21 @@ using System.Text;
 namespace Jellyfin.Plugin.PlutoTV.Services;
 
 /// <summary>
-/// Draws a 250x250 transparent PNG logo for channels Pluto gives no logo for: the channel name in white,
-/// on one to three lines, with a soft dark outline so it reads on any background.
+/// Draws a 500x250 (2:1, like Pluto's own wide logos) transparent PNG logo for channels Pluto gives no logo for:
+/// the channel name in white, on one to three lines, with a soft dark outline so it reads on any background.
+/// The wide canvas matters: Jellyfin's TV guide right-aligns channel images in a wide box, so a square image
+/// sat hard against the right edge while Pluto's logos filled the box and looked centred.
 /// Dependency-free: glyph outlines come from an embedded font (Liberation Sans Bold, SIL OFL), rasterised here.
 /// </summary>
 public static class IconGenerator
 {
     /// <summary>Bumped whenever the artwork changes, so browsers and Jellyfin fetch the new images.</summary>
-    public const int Version = 2;
+    public const int Version = 3;
 
-    private const int Size = 250;
-    private const int Pad = 14;
+    private const int W = 500;
+    private const int H = 250;
+    private const int PadX = 75;
+    private const int PadY = 50;
     private const double LineHeight = 1.18;
     private const double MaxFontPx = 58;
     private const int SubSamples = 4;
@@ -134,7 +138,7 @@ public static class IconGenerator
             clean = "TV";
         }
 
-        var alpha = new double[Size * Size];
+        var alpha = new double[W * H];
         if (font != null)
         {
             DrawText(font, clean, alpha);
@@ -146,15 +150,18 @@ public static class IconGenerator
     private static void DrawText(FontData font, string text, double[] coverage)
     {
         var words = text.Split(' ');
-        var avail = Size - (2 * Pad);
+        const double AvailW = W - (2 * PadX);
+        const double AvailH = H - (2 * PadY);
         string[]? bestLines = null;
         double bestScore = -1;
         double bestPx = 0;
         foreach (var lines in Splits(words))
         {
             var widest = lines.Max(l => Width(font, l));
-            var px = Math.Min(Math.Min(avail / widest, avail / (lines.Length * LineHeight)), MaxFontPx);
-            var score = px * (lines.Length == 1 ? 1.0 : lines.Length == 2 ? 0.95 : 0.8);
+            var px = Math.Min(Math.Min(AvailW / widest, AvailH / (lines.Length * LineHeight)), MaxFontPx);
+            // Small tie-break towards the more even split ("Pluto TV / Motor+" over "Pluto / TV Motor+")
+            // when both hit the size cap.
+            var score = (px * (lines.Length == 1 ? 1.0 : lines.Length == 2 ? 0.95 : 0.8)) - (widest * 0.001);
             if (score > bestScore)
             {
                 bestScore = score;
@@ -169,8 +176,8 @@ public static class IconGenerator
         for (var li = 0; li < lineList.Length; li++)
         {
             var line = lineList[li];
-            var x = (Size - (Width(font, line) * bestPx)) / 2;
-            var baseline = ((Size - totalHeight) / 2) + (li * LineHeight * bestPx) + (LineHeight * bestPx / 2) + (0.35 * bestPx);
+            var x = (W - (Width(font, line) * bestPx)) / 2;
+            var baseline = ((H - totalHeight) / 2) + (li * LineHeight * bestPx) + (LineHeight * bestPx / 2) + (0.35 * bestPx);
             foreach (var c in line)
             {
                 var g = GlyphFor(font, c);
@@ -194,7 +201,7 @@ public static class IconGenerator
         }
 
         var crossings = new List<(double X, int Dir)>();
-        for (var y = 0; y < Size; y++)
+        for (var y = 0; y < H; y++)
         {
             for (var k = 0; k < SubSamples; k++)
             {
@@ -220,7 +227,7 @@ public static class IconGenerator
                     }
 
                     var xa = Math.Max(crossings[i].X, 0);
-                    var xb = Math.Min(crossings[i + 1].X, Size);
+                    var xb = Math.Min(crossings[i + 1].X, W);
                     if (xb <= xa)
                     {
                         continue;
@@ -228,7 +235,7 @@ public static class IconGenerator
 
                     var ia = (int)xa;
                     var ib = (int)xb;
-                    var row = y * Size;
+                    var row = y * W;
                     if (ia == ib)
                     {
                         coverage[row + ia] += (xb - xa) / SubSamples;
@@ -236,7 +243,7 @@ public static class IconGenerator
                     }
 
                     coverage[row + ia] += (ia + 1 - xa) / SubSamples;
-                    if (ib < Size)
+                    if (ib < W)
                     {
                         coverage[row + ib] += (xb - ib) / SubSamples;
                     }
@@ -261,54 +268,54 @@ public static class IconGenerator
         const int Radius = 2;
         var tmp = new double[cov.Length];
         var dil = new double[cov.Length];
-        for (var y = 0; y < Size; y++)
+        for (var y = 0; y < H; y++)
         {
-            for (var x = 0; x < Size; x++)
+            for (var x = 0; x < W; x++)
             {
                 double m = 0;
                 for (var d = -Radius; d <= Radius; d++)
                 {
                     var xx = x + d;
-                    if (xx >= 0 && xx < Size)
+                    if (xx >= 0 && xx < W)
                     {
-                        m = Math.Max(m, cov[(y * Size) + xx]);
+                        m = Math.Max(m, cov[(y * W) + xx]);
                     }
                 }
 
-                tmp[(y * Size) + x] = m;
+                tmp[(y * W) + x] = m;
             }
         }
 
-        for (var y = 0; y < Size; y++)
+        for (var y = 0; y < H; y++)
         {
-            for (var x = 0; x < Size; x++)
+            for (var x = 0; x < W; x++)
             {
                 double m = 0;
                 for (var d = -Radius; d <= Radius; d++)
                 {
                     var yy = y + d;
-                    if (yy >= 0 && yy < Size)
+                    if (yy >= 0 && yy < H)
                     {
-                        m = Math.Max(m, tmp[(yy * Size) + x]);
+                        m = Math.Max(m, tmp[(yy * W) + x]);
                     }
                 }
 
-                dil[(y * Size) + x] = m;
+                dil[(y * W) + x] = m;
             }
         }
 
-        var rgba = new byte[Size * Size * 4];
-        for (var y = 0; y < Size; y++)
+        var rgba = new byte[W * H * 4];
+        for (var y = 0; y < H; y++)
         {
-            for (var x = 0; x < Size; x++)
+            for (var x = 0; x < W; x++)
             {
-                var i = (y * Size) + x;
+                var i = (y * W) + x;
                 double soft = dil[i];
                 var n = 1;
                 if (x > 0) { soft += dil[i - 1]; n++; }
-                if (x < Size - 1) { soft += dil[i + 1]; n++; }
-                if (y > 0) { soft += dil[i - Size]; n++; }
-                if (y < Size - 1) { soft += dil[i + Size]; n++; }
+                if (x < W - 1) { soft += dil[i + 1]; n++; }
+                if (y > 0) { soft += dil[i - W]; n++; }
+                if (y < H - 1) { soft += dil[i + W]; n++; }
                 var shadow = Math.Clamp(soft / n, 0, 1) * 0.65;
                 var text = cov[i];
                 var a = text + (shadow * (1 - text));
@@ -327,11 +334,11 @@ public static class IconGenerator
 
     private static byte[] EncodePng(byte[] rgba)
     {
-        var stride = (Size * 4) + 1;
-        var raw = new byte[Size * stride];
-        for (var y = 0; y < Size; y++)
+        var stride = (W * 4) + 1;
+        var raw = new byte[H * stride];
+        for (var y = 0; y < H; y++)
         {
-            Buffer.BlockCopy(rgba, y * Size * 4, raw, (y * stride) + 1, Size * 4);
+            Buffer.BlockCopy(rgba, y * W * 4, raw, (y * stride) + 1, W * 4);
         }
 
         byte[] compressed;
@@ -348,8 +355,8 @@ public static class IconGenerator
         using var png = new MemoryStream();
         png.Write(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A });
         var ihdr = new byte[13];
-        WriteBe(ihdr, 0, Size);
-        WriteBe(ihdr, 4, Size);
+        WriteBe(ihdr, 0, W);
+        WriteBe(ihdr, 4, H);
         ihdr[8] = 8; // bit depth
         ihdr[9] = 6; // RGBA
         WriteChunk(png, "IHDR", ihdr);
