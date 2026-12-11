@@ -67,8 +67,10 @@ The result is `dist/Pluto_TV_<version>/` (copy it into the plugins directory as 
    When Jellyfin starts, the plugin adds an **M3U tuner** called *Pluto TV (plugin)* and an **XMLTV guide
    provider** under **Dashboard > Live TV** by itself. The badge at the top of the page says *Added to Live TV*.
 2. Optional: click **Show advanced**, then on the **Lineup** tab, check **Your regions**. `local` is your server's own location.
-3. **Channels** tab: click **Refresh Channels**. The progress bar shows the run, which takes a few minutes the first
-   time. When it finishes, Jellyfin's guide refreshes and the channels appear under **Live TV**.
+3. Nothing to click: on startup the plugin's scheduled task (*Refresh Pluto TV channels and check streams*, which
+   also runs daily at 3am) fetches and checks your channels. The first run takes a few minutes; when it finishes,
+   Jellyfin's guide refreshes and the channels appear under **Live TV**. You only need **Refresh Channels** on the
+   **Channels** tab after changing regions or channel choices.
 4. If you used a Docker scraper or a stream proxy (like SynthIPTV or ThreadFin) for Pluto before, stop it and remove
    its old tuner and guide entries so channels do not appear twice.
 
