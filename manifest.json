@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.1.13.12",
+        "changelog": "Release v1.1.13",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.13/pluto-tv_1.1.13.12.zip",
+        "checksum": "beccf952264e1a6a3a272f02ef3a45ed",
+        "timestamp": "2026-12-11T20:40:20Z"
+      },
+      {
+        "version": "1.1.13.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\nRelease v1.1.13",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.13/pluto-tv_1.1.13.11.zip",
+        "checksum": "c21ccad4f01dac4367b469e7e0772539",
+        "timestamp": "2026-12-11T20:40:20Z"
+      },
+      {
         "version": "1.1.12.12",
         "changelog": "## Changes\n\n- **See which streams are recording.** The **Streaming now** box asks Jellyfin which Live TV recordings are running\n  and matches them to each stream, so a row now says, for example, `recording Taxi (until 22:43)` instead of\n  \"no one watching (recording, or stopping soon)\". A stream nobody is watching or recording says so, with roughly\n  how long until the idle guard stops it.\n- **Status icons.** Each row starts with an icon: a green eye when someone is watching, a red dot when it is\n  recording (both when it is doing both), and an amber hourglass when it is about to be stopped.\n- **Fix: idle streams kept alive by someone else's recording.** The idle guard used to keep every unwatched stream\n  running as long as *any* recording was in progress. Now a stream only stays up for a recording of its own channel.\n\n![Streaming now with seven streams: four watched, three recording, plugin at 23% CPU](https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/docs/images/streaming-now-7.png)\n\nSeven streams at once (four watched, three recording) on a Raspberry Pi 4 Model B with 1 GB of RAM: the plugin's\nffmpegs use 23% of the Pi's CPU in total.",
         "targetAbi": "12.0.0.0",
