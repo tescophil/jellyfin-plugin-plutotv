@@ -305,6 +305,12 @@
                             <label class="inputLabel inputLabelUnfocused" for="GuideHours">Hours of guide data</label>
                             <input id="GuideHours" is="emby-input" type="number" min="1" max="72" />
                         </div>
+                        <label class="emby-checkbox-label"><input id="GuideProgrammePictures" type="checkbox" is="emby-checkbox" /><span>Programme pictures in the guide</span></label>
+                        <div class="fieldDescription">
+                            Jellyfin downloads and saves a picture for every programme each time it refreshes its guide, which makes
+                            Refresh Guide slow on a small server such as a Raspberry Pi. Untick for a much quicker refresh; the guide
+                            then shows channel logos only. Takes effect at the next refresh.
+                        </div>
                     </fieldset>
 
                     <fieldset class="verticalSection">
@@ -953,7 +959,7 @@
             var sourceFields = ['KnownRegions', 'BootUrl', 'BootParameters', 'ChannelsUrl', 'GuideChannelsUrl', 'CategoriesUrl', 'StreamTemplate', 'UserAgent'];
             var textFields = ['Regions', 'ServerBaseUrl', 'GroupBy', 'VideoMode', 'ExcludeGroups', 'ExcludeChannels', 'CategoryRules'].concat(sourceFields);
             var numFields = { GuideHours: 48, FailureThreshold: 2, CheckConcurrency: 4 };
-            var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions', 'RefreshJellyfinGuide', 'CaptureStreams'];
+            var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions', 'RefreshJellyfinGuide', 'CaptureStreams', 'GuideProgrammePictures'];
 
             function loadConfig() {
                 Dashboard.showLoadingMsg();

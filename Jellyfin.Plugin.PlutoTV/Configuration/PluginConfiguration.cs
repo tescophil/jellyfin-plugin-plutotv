@@ -113,6 +113,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>How many hours of guide data to fetch.</summary>
     public int GuideHours { get; set; } = 48;
 
+    /// <summary>
+    /// Put each programme's picture in the guide. Jellyfin downloads and stores every programme picture on each
+    /// Refresh Guide (thousands a day), which is most of that task's time on a small server.
+    /// </summary>
+    public bool GuideProgrammePictures { get; set; } = true;
+
     public bool HealthChecksEnabled { get; set; } = true;
 
     /// <summary>Experimental: also run Jellyfin's ffmpeg on each stream. The built-in video check does not need it.</summary>
