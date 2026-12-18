@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.1.20.12",
+        "changelog": "## Changes\n\n- **Much less memory used by a refresh.** The guide is now only downloaded and kept for channels that are turned\n  on. Before, with \"Also list the channels of every known region\" ticked, every refresh downloaded the full guide for\n  every region (over 1,600 channels) even though only your own channels were used, and on a Raspberry Pi this could\n  run it out of memory and freeze it. Now a region with no channels turned on is listed from a single request with no\n  guide, and in your own regions programmes are only kept for the channels you have on.\n- **Guide downloads are read as they arrive,** one channel at a time, instead of loading the whole response (tens of\n  MB for the bigger regions) into memory first.\n- **Pluto categories are fetched before the channels,** so \"Exclude groups\" filters that rely on Pluto's categories\n  are applied before the guide is kept.\n- A channel you turn on in the Channels tab gets its guide at the next refresh, as before.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.20/pluto-tv_1.1.20.12.zip",
+        "checksum": "2225ee0a2f5f1c8c730c0449875ad832",
+        "timestamp": "2026-12-18T07:38:58Z"
+      },
+      {
+        "version": "1.1.20.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n## Changes\n\n- **Much less memory used by a refresh.** The guide is now only downloaded and kept for channels that are turned\n  on. Before, with \"Also list the channels of every known region\" ticked, every refresh downloaded the full guide for\n  every region (over 1,600 channels) even though only your own channels were used, and on a Raspberry Pi this could\n  run it out of memory and freeze it. Now a region with no channels turned on is listed from a single request with no\n  guide, and in your own regions programmes are only kept for the channels you have on.\n- **Guide downloads are read as they arrive,** one channel at a time, instead of loading the whole response (tens of\n  MB for the bigger regions) into memory first.\n- **Pluto categories are fetched before the channels,** so \"Exclude groups\" filters that rely on Pluto's categories\n  are applied before the guide is kept.\n- A channel you turn on in the Channels tab gets its guide at the next refresh, as before.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.20/pluto-tv_1.1.20.11.zip",
+        "checksum": "692d02fb6c2785ae167b58adfad963af",
+        "timestamp": "2026-12-18T07:38:58Z"
+      },
+      {
         "version": "1.1.19.12",
         "changelog": "## Changes\n\n- **Playback no longer freezes for good when Pluto is slow.** If Pluto took a long time to answer (a playlist\n  request timing out, for example), Jellyfin got no data for a while. Jellyfin treats a Live TV stream that sends\n  nothing for 30 seconds as ended, so the picture froze and never came back, even though the plugin carried on once\n  Pluto recovered. Stopping and restarting in the client didn't help, because Jellyfin kept reusing that stream. Now,\n  after 3 seconds with nothing to send, the plugin sends small filler packets that players ignore, so Jellyfin keeps\n  the stream open until Pluto catches up.\n- **Quicker recovery from a stuck playlist request:** it is retried after 8 seconds instead of 15.\n- **Clearer log:** \"Pluto's playlist is readable again\" when Pluto recovers, a note when segments were lost while\n  waiting, and \"Waiting on Pluto\" repeats every 15 seconds with how long it has been waiting.",
         "targetAbi": "12.0.0.0",
