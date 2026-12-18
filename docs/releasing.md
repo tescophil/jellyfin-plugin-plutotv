@@ -12,7 +12,7 @@ What the build *does* depend on is the **Jellyfin version**:
 
 | Jellyfin | .NET | `Jellyfin.Controller` | targetAbi | Version ends in | Build command |
 | --- | --- | --- | --- | --- | --- |
-| 12.x | `net10.0` | 12.4.0 | `12.0.0.0` | `.12` | `./build.sh 1.1.2.12 12` (or just `./build.sh 1.1.2.12`) |
+| 12.x | `net10.0` | 12.0.0 | `12.0.0.0` | `.12` | `./build.sh 1.1.2.12 12` (or just `./build.sh 1.1.2.12`) |
 | 10.11.x | `net9.0` | 10.11.0 | `10.11.0.0` | `.11` | `./build.sh 1.1.2.11 10.11` |
 
 The same source builds for both: the second argument of `build.sh` sets `JellyfinTarget` in
