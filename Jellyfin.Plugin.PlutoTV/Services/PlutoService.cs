@@ -93,6 +93,9 @@ public class PlutoService
             var fetched = new List<PlutoChannel>();
             var okRegions = new HashSet<string>();
 
+            // Programmes are only downloaded and kept for channels that are turned on (same rules as the Channels table).
+            var isIncluded = ChannelStore.InclusionTest(cfg, _store.GetSelections());
+
             var regionIndex = 0;
             foreach (var region in regions)
             {
@@ -101,21 +104,36 @@ public class PlutoService
                 try
                 {
                     var session = await _client.GetSessionAsync(region, cfg.ClientId, true, ct).ConfigureAwait(false);
-                    var regionChannels = await _client.FetchChannelsAsync(region, session, cfg.GuideHours, ct).ConfigureAwait(false);
+
+                    // Categories first: a channel's category can decide whether it is turned on (excluded groups).
+                    Dictionary<string, string>? map = null;
                     if (cfg.UsePlutoCategories)
                     {
-                        var (map, note) = await _client.FetchCategoriesAsync(region, session, ct).ConfigureAwait(false);
+                        string note;
+                        (map, note) = await _client.FetchCategoriesAsync(region, session, ct).ConfigureAwait(false);
                         var catLine = $"{region.Code}: {(map == null ? "category list not available (" + note + "), using each channel's own category" : note)}";
                         run.CategoryNote = run.CategoryNote == null ? catLine : run.CategoryNote + "\n" + catLine;
                         Activity.Add(map == null ? ActivityKind.Warning : ActivityKind.Refresh, "Categories " + catLine);
-                        if (map != null)
+                    }
+
+                    bool WantsGuide(PlutoChannel ch)
+                    {
+                        if (map != null && map.TryGetValue(ch.PlutoId, out var cat))
                         {
-                            foreach (var ch in regionChannels)
+                            ch.Group = cat;
+                        }
+
+                        return isIncluded(ch);
+                    }
+
+                    var regionChannels = await _client.FetchChannelsAsync(region, session, cfg.GuideHours, WantsGuide, ct).ConfigureAwait(false);
+                    if (map != null)
+                    {
+                        foreach (var ch in regionChannels)
+                        {
+                            if (map.TryGetValue(ch.PlutoId, out var cat))
                             {
-                                if (map.TryGetValue(ch.PlutoId, out var cat))
-                                {
-                                    ch.Group = cat;
-                                }
+                                ch.Group = cat;
                             }
                         }
                     }

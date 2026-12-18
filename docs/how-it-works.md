@@ -30,12 +30,14 @@ A refresh runs as a Jellyfin scheduled task (startup, every day at 3am, or the b
 2. **Session.** For each region it asks `boot.pluto.tv` for a session, sending the same parameters Pluto's web
    player sends. The response holds a short-lived token and the address of the stream server. To appear in
    another country it sends that region's IP in an `X-Forwarded-For` header.
-3. **Channels and guide.** It fetches the channel list with each channel's programme guide, falling back to a
-   simpler list if the first returns nothing.
-4. **Categories.** It fetches Pluto's category lists (Movies, Kids, Sports...) and applies them, then your manual
-   overrides.
-5. **Selection.** A channel is *included* if you ticked it, or, if you never touched it, if its region is one of
-   yours and it passes your exclusion filters. Guide data is kept only for included channels.
+3. **Categories.** It fetches Pluto's category lists (Movies, Kids, Sports...) first, so a channel's category is
+   known before deciding whether it is included.
+4. **Selection.** A channel is *included* if you ticked it, or, if you never touched it, if its region is one of
+   yours and it passes your exclusion filters.
+5. **Channels and guide.** It fetches the channel list with each channel's programme guide, reading it a channel at
+   a time as it downloads, and keeps programmes only for included channels. The rest of the guide (Pluto gives about
+   12 hours per request) is then fetched for those channels only. A region with no included channels is listed from
+   a single request with no guide. If the first request returns nothing it falls back to a simpler list.
 6. **Health checks** on the included channels (below).
 7. **Results** are stored, and the playlist and guide are rebuilt from the included, non-hidden channels the next
    time Jellyfin asks for them.

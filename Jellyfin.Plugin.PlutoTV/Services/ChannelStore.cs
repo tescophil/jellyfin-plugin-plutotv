@@ -302,15 +302,56 @@ public class ChannelStore
             .ThenBy(c => RegionIndex(c.Region))
             .ToList();
 
-        var byRegion = string.Equals(cfg.GroupBy, "region", StringComparison.OrdinalIgnoreCase);
-        var rules = ParseRules(cfg.CategoryRules);
-        var myRegions = ParseRegions(cfg.Regions).Select(r => r.Code).ToHashSet();
-        var groupRx = BuildRegex(cfg.ExcludeGroups);
-        var nameRx = BuildRegex(cfg.ExcludeChannels);
-
-        string GroupOf(PlutoChannel c)
+        var filters = new Filters(cfg, selections);
+        var result = new List<ChannelView>(ordered.Count);
+        foreach (var c in ordered)
         {
-            foreach (var (rx, group) in rules)
+            var group = filters.GroupOf(c);
+            var (included, overridden) = filters.Decide(c, group);
+            result.Add(new ChannelView(c, group, included, overridden));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Whether a channel will be included, judged one channel at a time. Used while the guide is downloaded, so
+    /// programmes are only kept for channels that are turned on. Same rules as the Channels table.
+    /// </summary>
+    internal static Func<PlutoChannel, bool> InclusionTest(PluginConfiguration cfg, IReadOnlyDictionary<string, bool> selections)
+    {
+        var filters = new Filters(cfg, selections);
+        return c => filters.Decide(c, filters.GroupOf(c)).Included;
+    }
+
+    /// <summary>The settings that decide a channel's group and whether it is included.</summary>
+    private sealed class Filters
+    {
+        private readonly IReadOnlyDictionary<string, bool> _selections;
+        private readonly bool _byRegion;
+        private readonly List<(Regex Rx, string Group)> _rules;
+        private readonly HashSet<string> _myRegions;
+        private readonly Regex? _groupRx;
+        private readonly Regex? _nameRx;
+
+        public Filters(PluginConfiguration cfg, IReadOnlyDictionary<string, bool> selections)
+        {
+            _selections = selections;
+            _byRegion = string.Equals(cfg.GroupBy, "region", StringComparison.OrdinalIgnoreCase);
+            _rules = ParseRules(cfg.CategoryRules);
+            _myRegions = ParseRegions(cfg.Regions).Select(r => r.Code).ToHashSet();
+            _groupRx = BuildRegex(cfg.ExcludeGroups);
+            _nameRx = BuildRegex(cfg.ExcludeChannels);
+        }
+
+        public string GroupOf(PlutoChannel c)
+        {
+            if (_byRegion)
+            {
+                return c.Region.ToUpperInvariant();
+            }
+
+            foreach (var (rx, group) in _rules)
             {
                 try
                 {
@@ -327,19 +368,18 @@ public class ChannelStore
             return c.Group;
         }
 
-        var result = new List<ChannelView>(ordered.Count);
-        foreach (var c in ordered)
+        public (bool Included, bool Overridden) Decide(PlutoChannel c, string group)
         {
-            var group = byRegion ? c.Region.ToUpperInvariant() : GroupOf(c);
-            var byFilters = myRegions.Contains(c.Region)
-                            && !(groupRx != null && groupRx.IsMatch(group))
-                            && !(nameRx != null && nameRx.IsMatch(c.Name));
-            var overridden = selections.TryGetValue(c.Key, out var forced);
-            var included = overridden ? forced : byFilters;
-            result.Add(new ChannelView(c, group, included, overridden));
-        }
+            if (_selections.TryGetValue(c.Key, out var forced))
+            {
+                return (forced, true);
+            }
 
-        return result;
+            var byFilters = _myRegions.Contains(c.Region)
+                            && !(_groupRx != null && _groupRx.IsMatch(group))
+                            && !(_nameRx != null && _nameRx.IsMatch(c.Name));
+            return (byFilters, false);
+        }
     }
 
     /// <summary>Channels to publish: included and not hidden for failing.</summary>

@@ -495,7 +495,7 @@ public class PlutoController : ControllerBase
         var ok = true;
         try
         {
-            var channels = await _client.FetchChannelsAsync(region, session, 1, ct).ConfigureAwait(false);
+            var channels = await _client.FetchChannelsAsync(region, session, 1, _ => true, ct).ConfigureAwait(false);
             lines.Add($"Channels: {channels.Count} found, {channels.Sum(c => c.Programmes.Count)} guide entries");
             ok &= channels.Count > 0;
             if (channels.Count > 0)

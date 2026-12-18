@@ -229,22 +229,43 @@ public class PlutoClient
     /// </summary>
     private static readonly TimeSpan GuideChunk = TimeSpan.FromHours(12);
 
+    /// <param name="wantsGuide">
+    /// Whether a channel is turned on. Programmes are only kept for those, and a region with none turned on gets its
+    /// channel list from one request instead of the whole guide.
+    /// </param>
     public async Task<List<PlutoChannel>> FetchChannelsAsync(
-        RegionSpec region, PlutoSession session, int guideHours, CancellationToken ct)
+        RegionSpec region, PlutoSession session, int guideHours, Func<PlutoChannel, bool> wantsGuide, CancellationToken ct)
     {
         var from = DateTime.UtcNow;
         var to = from.AddHours(Math.Clamp(guideHours, 1, 72));
         var chunkEnd = from + GuideChunk < to ? from + GuideChunk : to;
 
+        var wanted = new HashSet<string>(StringComparer.Ordinal);
         List<PlutoChannel> channels = new();
         try
         {
-            var json = await GetJsonAsync(GuideUrl(from, chunkEnd), session, region, ct).ConfigureAwait(false);
-            channels = ParseLegacyChannels(json, region);
+            channels = await ReadLegacyChannelsAsync(
+                GuideUrl(from, chunkEnd),
+                session,
+                region,
+                null,
+                ch =>
+                {
+                    var want = wantsGuide(ch);
+                    if (want)
+                    {
+                        wanted.Add(ch.PlutoId);
+                    }
+
+                    return want;
+                },
+                ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException)
         {
             _logger.LogWarning(ex, "Primary Pluto channel list failed for {Region}; trying fallback", region.Code);
+            channels = new List<PlutoChannel>();
+            wanted.Clear();
         }
 
         if (channels.Count == 0)
@@ -257,24 +278,31 @@ public class PlutoClient
             return channels;
         }
 
-        // Later pieces of the guide. A piece that fails just leaves the guide shorter.
-        var byId = channels.ToDictionary(c => c.PlutoId);
+        if (wanted.Count == 0)
+        {
+            _logger.LogInformation("Pluto region {Region}: {Count} channels, none turned on, so no guide kept (1 request)", region.Code, channels.Count);
+            Activity.Add(ActivityKind.Refresh, $"Region {region.Code}: {channels.Count} channels, none turned on (no guide downloaded)");
+            return channels;
+        }
+
+        // Later pieces of the guide, only for the channels that are turned on. A piece that fails just leaves the guide shorter.
+        var byId = channels.Where(c => wanted.Contains(c.PlutoId)).ToDictionary(c => c.PlutoId);
         var pieces = 1;
         for (var start = chunkEnd; start < to; start += GuideChunk)
         {
             var end = start + GuideChunk < to ? start + GuideChunk : to;
             try
             {
-                var json = await GetJsonAsync(GuideUrl(start, end), session, region, ct).ConfigureAwait(false);
-                foreach (var more in ParseLegacyChannels(json, region))
+                var more = await ReadLegacyChannelsAsync(GuideUrl(start, end), session, region, wanted, _ => true, ct).ConfigureAwait(false);
+                foreach (var extra in more)
                 {
-                    if (!byId.TryGetValue(more.PlutoId, out var ch))
+                    if (!byId.TryGetValue(extra.PlutoId, out var ch))
                     {
                         continue;
                     }
 
                     var have = ch.Programmes.Select(p => p.Start).ToHashSet();
-                    ch.Programmes.AddRange(more.Programmes.Where(p => have.Add(p.Start)));
+                    ch.Programmes.AddRange(extra.Programmes.Where(p => have.Add(p.Start)));
                 }
 
                 pieces++;
@@ -287,10 +315,12 @@ public class PlutoClient
             }
         }
 
-        var lastEnd = channels.SelectMany(c => c.Programmes).Select(p => p.Stop).DefaultIfEmpty().Max();
+        var lastEnd = byId.Values.SelectMany(c => c.Programmes).Select(p => p.Stop).DefaultIfEmpty().Max();
         var hours = lastEnd == default ? 0 : Math.Max(0, (int)Math.Round((lastEnd.UtcDateTime - from).TotalHours));
-        _logger.LogInformation("Pluto region {Region}: {Count} channels, guide for {Hours} hours ({Pieces} requests)", region.Code, channels.Count, hours, pieces);
-        Activity.Add(ActivityKind.Refresh, $"Region {region.Code}: {channels.Count} channels, guide for {hours} hours");
+        _logger.LogInformation(
+            "Pluto region {Region}: {Count} channels, guide for {Hours} hours kept for {Wanted} turned on ({Pieces} requests)",
+            region.Code, channels.Count, hours, wanted.Count, pieces);
+        Activity.Add(ActivityKind.Refresh, $"Region {region.Code}: {channels.Count} channels, guide for {hours} hours for the {wanted.Count} turned on");
         return channels;
     }
 
@@ -384,9 +414,9 @@ public class PlutoClient
         return (null, note);
     }
 
-    private async Task<string> GetJsonAsync(string url, PlutoSession session, RegionSpec region, CancellationToken ct)
+    private static HttpRequestMessage BuildRequest(string url, PlutoSession session, RegionSpec region)
     {
-        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        var req = new HttpRequestMessage(HttpMethod.Get, url);
         req.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
         req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + session.Token);
         if (!string.IsNullOrWhiteSpace(region.Ip))
@@ -394,28 +424,49 @@ public class PlutoClient
             req.Headers.TryAddWithoutValidation("X-Forwarded-For", region.Ip);
         }
 
+        return req;
+    }
+
+    private async Task<string> GetJsonAsync(string url, PlutoSession session, RegionSpec region, CancellationToken ct)
+    {
+        using var req = BuildRequest(url, session, region);
         var http = _httpFactory.CreateClient(NamedClient.Default);
         using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
         return await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
     }
 
-    // Shape of api.pluto.tv/v2/channels: an array of channels, each with an embedded "timelines" guide.
-    private static List<PlutoChannel> ParseLegacyChannels(string json, RegionSpec region)
+    /// <summary>
+    /// Reads api.pluto.tv/v2/channels (an array of channels, each with an embedded "timelines" guide) one channel at
+    /// a time as it downloads, so the whole response is never held in memory at once (it runs to tens of MB for the
+    /// bigger regions). Programmes are only built for channels where <paramref name="keepProgrammes"/> says so.
+    /// </summary>
+    /// <param name="onlyIds">If set, channels whose Pluto id is not in it are skipped entirely.</param>
+    private async Task<List<PlutoChannel>> ReadLegacyChannelsAsync(
+        string url,
+        PlutoSession session,
+        RegionSpec region,
+        IReadOnlySet<string>? onlyIds,
+        Func<PlutoChannel, bool> keepProgrammes,
+        CancellationToken ct)
     {
-        var result = new List<PlutoChannel>();
-        using var doc = JsonDocument.Parse(json);
-        var root = doc.RootElement;
-        if (root.ValueKind != JsonValueKind.Array)
-        {
-            return result;
-        }
+        using var req = BuildRequest(url, session, region);
+        var http = _httpFactory.CreateClient(NamedClient.Default);
+        using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        resp.EnsureSuccessStatusCode();
+        await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
 
-        var seen = new HashSet<string>();
-        foreach (var c in root.EnumerateArray())
+        var result = new List<PlutoChannel>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        await foreach (var c in JsonSerializer.DeserializeAsyncEnumerable<JsonElement>(stream, cancellationToken: ct).ConfigureAwait(false))
         {
+            if (c.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
             var id = Str(c, "_id") ?? Str(c, "id");
-            if (string.IsNullOrEmpty(id) || !seen.Add(id))
+            if (string.IsNullOrEmpty(id) || !seen.Add(id) || (onlyIds != null && !onlyIds.Contains(id)))
             {
                 continue;
             }
@@ -439,7 +490,7 @@ public class PlutoClient
                        ?? Nested(c, "featuredImage", "path")
             };
 
-            if (c.TryGetProperty("timelines", out var timelines) && timelines.ValueKind == JsonValueKind.Array)
+            if (keepProgrammes(ch) && c.TryGetProperty("timelines", out var timelines) && timelines.ValueKind == JsonValueKind.Array)
             {
                 foreach (var t in timelines.EnumerateArray())
                 {
