@@ -42,8 +42,9 @@ To back up your setup, copy the settings file and `state.json`.
 Start with **Dashboard > Logs** in Jellyfin and the plugin's **Log** tab.
 
 **The plugin shows as NotSupported or does not appear.**
-The plugin version does not match your Jellyfin major version, or the folder is incomplete or not owned by the
-`jellyfin` user. The folder must contain `Jellyfin.Plugin.PlutoTV.dll`.
+Use the `.12` build on Jellyfin 12.x and the `.11` build on Jellyfin 10.11.x. Builds up to 1.1.20 need Jellyfin
+12.4 or newer on the 12 line; from 1.1.21 the `.12` build runs on any 12.x. Otherwise the folder may be incomplete or
+not owned by the `jellyfin` user. The folder must contain `Jellyfin.Plugin.PlutoTV.dll`.
 
 **Many or all channels are failing.**
 Open the Log tab. If most failures are network errors, timeouts or HTTP 401/403/429, the plugin treats that as a
