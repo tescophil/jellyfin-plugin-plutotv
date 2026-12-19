@@ -3,7 +3,7 @@
 Everything is under **Dashboard > Plugins > Pluto TV**. The **Save** button on any settings tab saves all of them.
 
 Only the **Status**, **Channels** and **Log** tabs show at first; Status is the one that opens. **Show advanced** (at the right of the tab bar) adds the
-Lineup, Stream checks, Playback and Sources tabs; the browser remembers your choice.
+Duplicates, Lineup, Stream checks, Playback and Sources tabs; the browser remembers your choice.
 
 ## Status tab
 
@@ -30,7 +30,7 @@ channel Pluto lists.
 
 - **Refresh Channels** (next to the last refresh line, above the table) starts the same job as the scheduled task,
   with a progress bar. When it finishes, Jellyfin's guide is refreshed too.
-- **Totals** (the cards at the top): how many channels are Working, Hidden and Available. Click one to show
+- **Totals** (the cards at the top): how many channels are Working, Hidden, Left out (duplicate) and Available. Click one to show
   only those channels.
 - The badge at the top right says whether the plugin is in Jellyfin's Live TV. It adds itself at startup.
 - **Tick box** (first column): include the channel in the checked and exported lineup. A channel you tick or
@@ -50,6 +50,26 @@ channel Pluto lists.
   *Working*.
 - **Rows per page** and Prev/Next paginate the list.
 - Hover a channel name for Pluto's description of it. **Last problem** shows why a channel is failing or hidden.
+
+## Duplicates tab
+
+Shown with **Show advanced**. Leaves out Pluto TV channels that another tuner in Jellyfin's Live TV already has
+working, using the same shared check as the BBC and Plex TV plugins. The other tuners and their channels are only
+read, never changed.
+
+| Setting | Default | |
+| --- | --- | --- |
+| Leave out channels another tuner already has | on | |
+| Priority | `BBC`, `Pluto`, `Plex` | Highest first, matched against tuner names and addresses. `*` = every other tuner. |
+| Only leave a channel out when the other copy works | on | Off: a higher-priority copy always wins. |
+| Name matching | Strict | Loose also ignores TV/Channel/The and allows one name to start the other. |
+| Always keep / Always leave out | empty | One channel name per line. |
+
+A channel is only left out when a source **higher** in the priority list has a working copy, so with the default
+order Pluto TV gives way to the BBC plugin and never to Plex. The list of skipped channels, with the reason for each,
+is at the top of the tab. After each check Pluto TV also shares its own stream-check results (in Jellyfin's data
+folder, under `livetv-dedupe/`) so lower-priority plugins such as Plex TV can tell whether a Pluto copy works.
+Changes apply at the next Refresh Channels.
 
 ## Lineup tab
 

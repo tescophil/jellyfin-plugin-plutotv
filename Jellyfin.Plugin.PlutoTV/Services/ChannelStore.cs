@@ -185,6 +185,11 @@ public class ChannelStore
                 _state.Selections.Remove(stale);
             }
 
+            foreach (var stale in _state.Skipped.Keys.Where(k => !keys.Contains(k)).ToList())
+            {
+                _state.Skipped.Remove(stale);
+            }
+
             // Keep the stored guide small: only channels that are included need programme data.
             var keep = BuildViews(cfg, channels, _state.Selections).Where(v => v.Included).Select(v => v.Channel.Key).ToHashSet();
             foreach (var dropped in channels.Where(ch => !keep.Contains(ch.Key)))
@@ -221,6 +226,26 @@ public class ChannelStore
 
                 dup.Name = name;
             }
+        }
+    }
+
+    /// <summary>Channels the duplicate check leaves out, by key.</summary>
+    public Dictionary<string, SkippedChannel> GetSkipped()
+    {
+        EnsureLoaded();
+        lock (_lock)
+        {
+            return new Dictionary<string, SkippedChannel>(_state.Skipped);
+        }
+    }
+
+    public void SetSkipped(IEnumerable<SkippedChannel> skipped)
+    {
+        EnsureLoaded();
+        lock (_lock)
+        {
+            _state.Skipped = skipped.GroupBy(s => s.Key).ToDictionary(g => g.Key, g => g.First());
+            Save();
         }
     }
 
@@ -382,12 +407,14 @@ public class ChannelStore
         }
     }
 
-    /// <summary>Channels to publish: included and not hidden for failing.</summary>
+    /// <summary>Channels to publish: included, not hidden for failing, and not left out by the duplicate check.</summary>
     public List<ChannelView> GetVisible(PluginConfiguration cfg, string? region)
     {
         var health = GetHealth();
+        var skipped = cfg.DuplicateCheck ? GetSkipped() : new Dictionary<string, SkippedChannel>();
         return GetViews(cfg).Where(v =>
             v.Included
+            && !skipped.ContainsKey(v.Channel.Key)
             && (string.IsNullOrEmpty(region) || string.Equals(v.Channel.Region, region, StringComparison.OrdinalIgnoreCase))
             && !IsHidden(cfg, health, v.Channel.Key)).ToList();
     }

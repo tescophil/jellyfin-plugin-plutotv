@@ -48,6 +48,17 @@ public class ChannelHealth
     public string? LastAttemptError { get; set; }
 }
 
+/// <summary>A channel the duplicate check left out, and why.</summary>
+public class SkippedChannel
+{
+    public string Key { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string MatchedBy { get; set; } = string.Empty;
+    public string? OtherName { get; set; }
+    public string? OtherSource { get; set; }
+    public string Reason { get; set; } = string.Empty;
+}
+
 public class RunSummary
 {
     public DateTimeOffset? Started { get; set; }
@@ -60,6 +71,12 @@ public class RunSummary
 
     /// <summary>What happened when the channel categories were fetched.</summary>
     public string? CategoryNote { get; set; }
+
+    /// <summary>What the duplicate check found: the other sources, and any problem reading them.</summary>
+    public List<string> DuplicateNotes { get; set; } = new();
+
+    /// <summary>Channels that matched a higher-priority copy but were kept because that copy did not work.</summary>
+    public List<string> DuplicatesKept { get; set; } = new();
 
     /// <summary>Most common failure reasons in the last check run, with how many channels hit each.</summary>
     public Dictionary<string, int> TopErrors { get; set; } = new();
@@ -85,4 +102,7 @@ public class StoredState
 
     /// <summary>Per-channel include (true) / exclude (false) choices made in the settings table.</summary>
     public Dictionary<string, bool> Selections { get; set; } = new();
+
+    /// <summary>Channels the duplicate check leaves out of the playlist and guide, by key.</summary>
+    public Dictionary<string, SkippedChannel> Skipped { get; set; } = new();
 }

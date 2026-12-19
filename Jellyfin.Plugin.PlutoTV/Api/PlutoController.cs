@@ -471,6 +471,7 @@ public class PlutoController : ControllerBase
         GuideChannelsUrl = PlutoDefaults.GuideChannelsUrl,
         CategoriesUrl = PlutoDefaults.CategoriesUrl,
         StreamTemplate = PlutoDefaults.StreamTemplate,
+        DuplicatePriority = Jellyfin.Plugin.Shared.LiveTvDedupe.DedupeSettings.DefaultPriority,
         UserAgent = PlutoDefaults.UserAgent
     });
 
@@ -522,6 +523,7 @@ public class PlutoController : ControllerBase
         var health = _store.GetHealth();
         var (lastRefresh, lastRun) = _store.GetRunInfo();
         var published = _store.GetVisible(cfg, null);
+        var skipped = cfg.DuplicateCheck ? _store.GetSkipped() : new Dictionary<string, Models.SkippedChannel>();
         var schemeNumbers = cfg.ShowChannelNumbers ? ChannelNumbers.SchemeNumbers(cfg, published) : new Dictionary<string, string>();
         var customNumbers = ChannelNumbers.Overrides(cfg);
         var publishedKeys = published.Select(v => v.Channel.Key).ToHashSet(StringComparer.Ordinal);
@@ -532,6 +534,10 @@ public class PlutoController : ControllerBase
             if (!v.Included)
             {
                 state = "available";
+            }
+            else if (skipped.ContainsKey(v.Channel.Key))
+            {
+                state = "duplicate";
             }
             else if (ChannelStore.IsHidden(cfg, health, v.Channel.Key))
             {
@@ -562,7 +568,9 @@ public class PlutoController : ControllerBase
                 Published = publishedKeys.Contains(v.Channel.Key),
                 SchemeNumber = schemeNumbers.TryGetValue(v.Channel.Key, out var scheme) ? scheme : null,
                 CustomNumber = customNumbers.TryGetValue(v.Channel.Key, out var custom) ? custom : null,
-                Error = v.Included ? (h?.LastAttemptError ?? h?.LastError) : null
+                Error = !v.Included ? null
+                    : skipped.TryGetValue(v.Channel.Key, out var dup) ? "Duplicate of " + dup.Reason
+                    : (h?.LastAttemptError ?? h?.LastError)
             };
         }).ToList();
 
@@ -577,6 +585,7 @@ public class PlutoController : ControllerBase
             LastRun = lastRun,
             cfg.ShowChannelNumbers,
             PendingChanges = cfg.PendingChannelChanges ?? Array.Empty<string>(),
+            Skipped = skipped.Values.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList(),
             Channels = channels
         });
     }
