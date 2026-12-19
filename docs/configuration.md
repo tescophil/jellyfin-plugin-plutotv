@@ -20,7 +20,7 @@ What the plugin is doing right now. It refreshes itself every 5 seconds.
   *One-off*. 5 per page by default.
 - **Channels:** a card per channel in Live TV with when it last streamed and how many times it has streamed.
   Search, sort by last streamed, times streamed or name, and page through them. Channels streaming now come first.
-  The counts are kept in `stream-stats.json` in the plugin's data folder and start at zero when you first install
+  The counts are kept in `stream-stats.json` in the plugin's `plutotv` folder under Jellyfin's data directory and start at zero when you first install
   a version that has them (1.1.16).
 
 ## Channels tab

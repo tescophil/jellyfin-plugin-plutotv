@@ -67,7 +67,7 @@ public class ChannelStore
         return list;
     }
 
-    private string FilePath => Path.Combine(Plugin.Instance!.DataFolderPath, "state.json");
+    private string FilePath => Plugin.Instance!.StateFile("state.json");
 
     private void EnsureLoaded()
     {
@@ -97,7 +97,7 @@ public class ChannelStore
     {
         try
         {
-            Directory.CreateDirectory(Plugin.Instance!.DataFolderPath);
+            Directory.CreateDirectory(Plugin.Instance!.StateFolder);
             var tmp = FilePath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(_state));
             File.Move(tmp, FilePath, true);
