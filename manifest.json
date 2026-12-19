@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.1.22.12",
+        "changelog": "## Changes\n\n- **New logo.** The plugin has a new logo on Jellyfin's Plugins page and in the plugin catalogue. Nothing else changes.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.22/pluto-tv_1.1.22.12.zip",
+        "checksum": "80160e4d78a6fdf250f16bfb08bae17f",
+        "timestamp": "2026-12-19T09:13:51Z"
+      },
+      {
+        "version": "1.1.22.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n## Changes\n\n- **New logo.** The plugin has a new logo on Jellyfin's Plugins page and in the plugin catalogue. Nothing else changes.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.22/pluto-tv_1.1.22.11.zip",
+        "checksum": "8ca7b19c6b819aad91731bfcbcb71cec",
+        "timestamp": "2026-12-19T09:13:51Z"
+      },
+      {
         "version": "1.1.21.12",
         "changelog": "## Changes\n\n- **Works on every Jellyfin 12.x server again.** The Jellyfin 12 build was compiled against Jellyfin 12.4, so on\n  Jellyfin 12.0 to 12.3 the plugin showed as *NotSupported*. It is now built against Jellyfin 12.0 and loads on any\n  12.x server ([#22](https://github.com/tescophil/jellyfin-plugin-plutotv/issues/22)). Nothing else changes.",
         "targetAbi": "12.0.0.0",
