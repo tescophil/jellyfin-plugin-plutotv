@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.1.26.12",
+        "changelog": "## Changes\n\n- **Settings page header.** The subtitle now reads \"Pluto TV's live channels and guide for Jellyfin\" and shows the\n  running plugin version, in line with the BBC Live TV plugin.\n- **Settings page icon.** The header icon now shows the whole logo, at the same size as the other plugins' icons.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.26/pluto-tv_1.1.26.12.zip",
+        "checksum": "f2567a836eb70b1b00866100174ed22a",
+        "timestamp": "2026-12-19T10:58:49Z"
+      },
+      {
+        "version": "1.1.26.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n## Changes\n\n- **Settings page header.** The subtitle now reads \"Pluto TV's live channels and guide for Jellyfin\" and shows the\n  running plugin version, in line with the BBC Live TV plugin.\n- **Settings page icon.** The header icon now shows the whole logo, at the same size as the other plugins' icons.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.26/pluto-tv_1.1.26.11.zip",
+        "checksum": "8c8d59cf20e9dff2926b3f6f5101fa38",
+        "timestamp": "2026-12-19T10:58:48Z"
+      },
+      {
         "version": "1.1.25.12",
         "changelog": "## Changes\n\n- **Updated plugin logo.** A restyled logo that matches the BBC Live TV and Now and Next plugins, on Jellyfin's\n  Plugins page, in the plugin catalogue and as the icon at the top of the settings page.",
         "targetAbi": "12.0.0.0",
