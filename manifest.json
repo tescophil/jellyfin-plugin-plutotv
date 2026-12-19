@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.1.24.12",
+        "changelog": "## Changes\n\n- **New plugin logo.** The logo on Jellyfin's Plugins page and in the plugin catalogue is now 16:9 (1280\u00d7720), so it\n  fits the plugin card without being cropped and sits in line with the other plugin logos.\n- **New icon on the settings page.** The header icon matches the new logo.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.24/pluto-tv_1.1.24.12.zip",
+        "checksum": "747cbbbb5fe0117169035a4f6808d0ee",
+        "timestamp": "2026-12-19T10:41:50Z"
+      },
+      {
+        "version": "1.1.24.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n## Changes\n\n- **New plugin logo.** The logo on Jellyfin's Plugins page and in the plugin catalogue is now 16:9 (1280\u00d7720), so it\n  fits the plugin card without being cropped and sits in line with the other plugin logos.\n- **New icon on the settings page.** The header icon matches the new logo.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.24/pluto-tv_1.1.24.11.zip",
+        "checksum": "5bef86f902688d376066f7f6467dc9cd",
+        "timestamp": "2026-12-19T10:41:50Z"
+      },
+      {
         "version": "1.1.23.12",
         "changelog": "## Changes\n\n- **Fix: updating from the plugin catalogue lost your channels.** The plugin kept its channel list, health results,\n  your channel choices and stream counts in its install folder. A catalogue update installs into a new folder and\n  Jellyfin deletes the old one, so after updating the plugin acted as if it was a first run. These files now live in\n  `plutotv` under Jellyfin's data directory (`/var/lib/jellyfin/data/plutotv` on Linux), which updates leave alone.\n  On first start the plugin copies them across from any old install folder that still has them.\n- **New logo on the settings page.** The header icon is now the plugin's new logo.",
         "targetAbi": "12.0.0.0",
