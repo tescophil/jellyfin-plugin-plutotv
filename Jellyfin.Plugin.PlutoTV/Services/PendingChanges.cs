@@ -31,6 +31,11 @@ public static class PendingChanges
         ["Manual group overrides"] = Norm(cfg.CategoryRules),
         ["Exclude groups"] = Norm(cfg.ExcludeGroups),
         ["Exclude channels"] = Norm(cfg.ExcludeChannels),
+        ["Duplicate check"] = cfg.DuplicateCheck ? "on" : "off",
+        ["Duplicate priority"] = Norm(cfg.DuplicatePriority),
+        ["Duplicate matching"] = Norm(cfg.DuplicateMatching),
+        ["Always keep"] = Norm(cfg.DuplicateAlwaysKeep),
+        ["Always skip"] = Norm(cfg.DuplicateAlwaysSkip),
     };
 
     /// <summary>One line per Lineup setting that differs between two snapshots.</summary>

@@ -2,25 +2,44 @@ using System.Collections.Concurrent;
 using System.Text;
 using Jellyfin.Plugin.PlutoTV.Configuration;
 using Jellyfin.Plugin.PlutoTV.Models;
+using Jellyfin.Plugin.Shared.LiveTvDedupe;
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.PlutoTV.Services;
 
-/// <summary>Orchestrates a refresh: fetch channels + guide for every region, then health-check the streams.</summary>
+/// <summary>
+/// Orchestrates a refresh: fetch channels + guide for every region, health-check the streams, then work out which
+/// channels a higher-priority tuner in Jellyfin already has (the shared duplicate check).
+/// </summary>
 public class PlutoService
 {
+    /// <summary>This plugin's name in the duplicate-check priority list.</summary>
+    public const string DedupeName = "Pluto";
+
     private readonly PlutoClient _client;
     private readonly ChannelStore _store;
     private readonly HealthChecker _checker;
+    private readonly ChannelDedupe _dedupe;
     private readonly ILogger<PlutoService> _logger;
     private readonly SemaphoreSlim _run = new(1, 1);
 
-    public PlutoService(PlutoClient client, ChannelStore store, HealthChecker checker, ILogger<PlutoService> logger)
+    public PlutoService(
+        PlutoClient client,
+        ChannelStore store,
+        HealthChecker checker,
+        IServerConfigurationManager config,
+        IApplicationPaths paths,
+        IServiceProvider services,
+        IHttpClientFactory httpFactory,
+        ILogger<PlutoService> logger)
     {
         _client = client;
         _store = store;
         _checker = checker;
         _logger = logger;
+        _dedupe = new ChannelDedupe(DedupeName, config, paths, services, httpFactory, logger);
     }
 
     public bool IsRunning => _run.CurrentCount == 0;
@@ -166,15 +185,15 @@ public class PlutoService
             run.Channels = fetched.Count;
             progress?.Report(10);
 
-            if (runHealthChecks && cfg.HealthChecksEnabled)
+            var included = _store.GetViews(cfg).Where(v => v.Included).Select(v => v.Channel).ToList();
+            if (runHealthChecks && cfg.HealthChecksEnabled && included.Count > 0)
             {
                 Phase = "Checking streams";
-                var included = _store.GetViews(cfg).Where(v => v.Included).Select(v => v.Channel).ToList();
-                if (included.Count > 0)
-                {
-                    await RunHealthChecksAsync(included, regions, run, progress, ct).ConfigureAwait(false);
-                }
+                await RunHealthChecksAsync(included, regions, run, progress, ct).ConfigureAwait(false);
             }
+
+            Phase = "Looking for channels other tuners already have";
+            await RunDuplicateCheckAsync(included, cfg, run, ct).ConfigureAwait(false);
 
             run.Finished = DateTimeOffset.UtcNow;
             _store.SetRun(run);
@@ -188,12 +207,86 @@ public class PlutoService
                 Activity.Add(ActivityKind.Warning, $"Most common problem: {problem} ({count} channel{(count == 1 ? string.Empty : "s")})");
             }
 
-            Activity.Add(ActivityKind.Refresh, $"Refresh finished: {run.Channels} channels, {run.Checked} checked, {run.Failed} failing");
+            Activity.Add(ActivityKind.Refresh, $"Refresh finished: {run.Channels} channels, {run.Checked} checked, {run.Failed} failing, {_store.GetSkipped().Count} left out as duplicates");
         }
         finally
         {
             Phase = string.Empty;
             _run.Release();
+        }
+    }
+
+    /// <summary>The duplicate-check settings, from the plugin configuration.</summary>
+    public static DedupeSettings DedupeSettingsOf(PluginConfiguration cfg) => new()
+    {
+        Enabled = cfg.DuplicateCheck,
+        Priority = cfg.DuplicatePriority,
+        RequireWorkingCopy = cfg.DuplicateRequireWorking,
+        LooseMatching = string.Equals(cfg.DuplicateMatching, "Loose", StringComparison.OrdinalIgnoreCase),
+        AlwaysKeep = cfg.DuplicateAlwaysKeep,
+        AlwaysSkip = cfg.DuplicateAlwaysSkip
+    };
+
+    /// <summary>
+    /// Publishes our check results for the other plugins, then works out which of our channels a higher-priority
+    /// tuner already has working. Other tuners and their channels are only read, never changed.
+    /// </summary>
+    private async Task RunDuplicateCheckAsync(List<PlutoChannel> included, PluginConfiguration cfg, RunSummary run, CancellationToken ct)
+    {
+        var health = _store.GetHealth();
+        var ours = included.Select(c => new DedupeChannel
+        {
+            Key = c.Key,
+            Name = c.Name,
+            GuideIds = new List<string> { c.Key, c.PlutoId }.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList(),
+            Working = health.TryGetValue(c.Key, out var h) && h.LastChecked != null ? h.Healthy : null,
+            Published = !ChannelStore.IsHidden(cfg, health, c.Key)
+        }).ToList();
+
+        var settings = DedupeSettingsOf(cfg);
+        if (!settings.Enabled)
+        {
+            _store.SetSkipped(Array.Empty<SkippedChannel>());
+            _dedupe.Publish(ours, cfg.RegisteredTunerId);
+            return;
+        }
+
+        try
+        {
+            var result = await _dedupe.FindSkipsAsync(ours, settings, cfg.RegisteredTunerId, ct).ConfigureAwait(false);
+            var skipped = result.Skipped.Select(s => new SkippedChannel
+            {
+                Key = s.Key,
+                Name = s.Name,
+                MatchedBy = s.MatchedBy,
+                OtherName = s.OtherName,
+                OtherSource = s.OtherSource,
+                Reason = s.Reason
+            }).ToList();
+            _store.SetSkipped(skipped);
+            var skippedKeys = skipped.Select(k => k.Key).ToHashSet(StringComparer.Ordinal);
+            foreach (var s in ours)
+            {
+                s.Published &= !skippedKeys.Contains(s.Key);
+            }
+
+            _dedupe.Publish(ours, cfg.RegisteredTunerId);
+            run.DuplicateNotes = result.Sources.Count == 0
+                ? new List<string> { "No other tuners in Live TV" }
+                : result.Sources.Concat(result.Notes).ToList();
+            run.DuplicatesKept = result.Kept.Select(k => k.Name + ": " + k.Reason).ToList();
+            Activity.Add(ActivityKind.Refresh, $"Duplicate check: {skipped.Count} channels left out; other sources: {string.Join("; ", run.DuplicateNotes)}");
+            foreach (var s in skipped.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                Activity.Add(ActivityKind.Info, "Left out as a duplicate: " + s.Reason, s.Name);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Keep the previous verdicts rather than suddenly adding every duplicate back.
+            _logger.LogWarning(ex, "Duplicate check failed; keeping the previous result");
+            Activity.Add(ActivityKind.Warning, "Duplicate check failed, previous result kept: " + ex.Message);
+            run.DuplicateNotes = new List<string> { "Check failed: " + ex.Message };
         }
     }
 

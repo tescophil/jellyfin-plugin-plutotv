@@ -159,6 +159,26 @@ public class PluginConfiguration : BasePluginConfiguration
 
     public int CheckConcurrency { get; set; } = 4;
 
+    // ---- Duplicate check (shared with the BBC and Plex TV plugins) ----
+
+    /// <summary>Leave out channels that a higher-priority tuner in Live TV already has working.</summary>
+    public bool DuplicateCheck { get; set; } = true;
+
+    /// <summary>Sources, highest priority first, one per line.</summary>
+    public string DuplicatePriority { get; set; } = Jellyfin.Plugin.Shared.LiveTvDedupe.DedupeSettings.DefaultPriority;
+
+    /// <summary>Only skip when the higher-priority copy works.</summary>
+    public bool DuplicateRequireWorking { get; set; } = true;
+
+    /// <summary>"Strict" or "Loose" name matching.</summary>
+    public string DuplicateMatching { get; set; } = "Strict";
+
+    /// <summary>Channel names never skipped, one per line.</summary>
+    public string DuplicateAlwaysKeep { get; set; } = string.Empty;
+
+    /// <summary>Channel names always skipped, one per line.</summary>
+    public string DuplicateAlwaysSkip { get; set; } = string.Empty;
+
     /// <summary>Ids of the tuner and guide entries the plugin adds to Live TV, so it can update its own entries instead of duplicating them.</summary>
     public string RegisteredTunerId { get; set; } = string.Empty;
 

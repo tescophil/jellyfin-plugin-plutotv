@@ -251,6 +251,7 @@
             <div class="ptv-tabs" role="tablist">
                 <button type="button" class="ptv-tab active" data-tab="status">Status</button>
                 <button type="button" class="ptv-tab" data-tab="channels">Channels</button>
+                <button type="button" class="ptv-tab ptv-adv" data-tab="dupes">Duplicates</button>
                 <button type="button" class="ptv-tab" data-tab="log">Log</button>
                 <button type="button" class="ptv-tab ptv-adv" data-tab="lineup">Lineup</button>
                 <button type="button" class="ptv-tab ptv-adv" data-tab="health">Stream checks</button>
@@ -493,6 +494,64 @@
                     <div class="ptv-save"><button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button></div>
                 </div>
 
+                <!-- ============ Duplicates ============ -->
+                <div class="ptv-panel" data-panel="dupes">
+                    <div class="ptv-card">
+                        <h3 style="margin-top:0">Channels left out as duplicates <span id="dupCount" class="ptv-sub"></span></h3>
+                        <div class="fieldDescription" style="margin-bottom:.6em">
+                            These Pluto TV channels are left out of the Pluto TV playlist and guide because a tuner higher in the priority
+                            list below already has a working copy in Jellyfin's Live TV. The other tuners' channels are never changed.
+                            The list is worked out at each channel refresh.
+                        </div>
+                        <div class="ptv-tablescroll"><table class="ptv-plain">
+                            <thead><tr><th>Pluto TV channel</th><th>Already on</th><th>Matched by</th><th>Why</th></tr></thead>
+                            <tbody id="dupRows"></tbody>
+                        </table></div>
+                        <div id="dupNone" class="ptv-empty" style="display:none"></div>
+                        <div id="dupKeptBox" style="display:none;margin-top:1em">
+                            <div class="ptv-sub" style="font-weight:600">Kept although another tuner has them</div>
+                            <ul id="dupKept" class="ptv-sub" style="margin:.3em 0 0"></ul>
+                        </div>
+                        <div id="dupSources" class="ptv-sub" style="margin-top:1em"></div>
+                    </div>
+                    <fieldset class="verticalSection">
+                        <legend>Duplicate check</legend>
+                        <label class="emby-checkbox-label"><input id="DuplicateCheck" type="checkbox" is="emby-checkbox" /><span>Leave out channels another tuner already has</span></label>
+                        <div class="inputContainer">
+                            <label for="DuplicatePriority" style="display:block">Priority, highest first (one per line, matched against each tuner's name and address in Live TV)</label>
+                            <textarea id="DuplicatePriority" class="ptv-area" rows="4" style="font-family:monospace"></textarea>
+                            <div class="fieldDescription">
+                                A channel is only left out when a source <b>higher</b> in this list has it. The BBC and Plex TV plugins
+                                use the same rule, so each channel stays on the highest source that has it working. A line <code>*</code>
+                                stands for every tuner not named; without one, unnamed tuners (an aerial tuner, a plain M3U) rank above everything.
+                            </div>
+                        </div>
+                        <label class="emby-checkbox-label"><input id="DuplicateRequireWorking" type="checkbox" is="emby-checkbox" /><span>Only leave a channel out when the other copy works (recommended)</span></label>
+                        <div class="fieldDescription ptv-indent">
+                            Uses the other plugin's own stream check when it shares one, and otherwise checks the other copy's stream.
+                            Off: a higher-priority copy always wins, working or not.
+                        </div>
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="DuplicateMatching">Name matching</label>
+                            <select id="DuplicateMatching" is="emby-select">
+                                <option value="Strict">Strict: same name, ignoring case, punctuation and HD/UK-style endings</option>
+                                <option value="Loose">Loose: also ignore words like TV, Channel, The, and allow one name to start the other</option>
+                            </select>
+                            <div class="fieldDescription">Channels also match when their guide ids (tvg-id, call sign) are the same.</div>
+                        </div>
+                        <div class="inputContainer">
+                            <label for="DuplicateAlwaysKeep" style="display:block">Always keep (one channel name per line)</label>
+                            <textarea id="DuplicateAlwaysKeep" class="ptv-area" rows="3"></textarea>
+                        </div>
+                        <div class="inputContainer">
+                            <label for="DuplicateAlwaysSkip" style="display:block">Always leave out (one channel name per line)</label>
+                            <textarea id="DuplicateAlwaysSkip" class="ptv-area" rows="3"></textarea>
+                            <div class="fieldDescription">Changes apply at the next Refresh Channels.</div>
+                        </div>
+                    </fieldset>
+                    <div class="ptv-save"><button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button></div>
+                </div>
+
                 <!-- ============ Stream checks ============ -->
                 <div class="ptv-panel" data-panel="health">
                     <fieldset class="verticalSection">
@@ -644,9 +703,9 @@
         (function () {
             var pluginId = 'b3c1d0a2-6f7e-4c59-9a41-2d8e5f7a1c33';
             var page = document.querySelector('#PlutoConfigPage');
-            var STATE_LABEL = { working: 'Working', hidden: 'Hidden', available: 'Available', failing: 'Failing', pending: 'Pending check' };
-            var STATE_CLASS = { working: 'ok', hidden: 'bad', available: 'none', failing: 'warn', pending: 'warn' };
-            var STATE_ORDER = ['working', 'hidden', 'available', 'failing', 'pending'];
+            var STATE_LABEL = { working: 'Working', hidden: 'Hidden', duplicate: 'Duplicate', available: 'Available', failing: 'Failing', pending: 'Pending check' };
+            var STATE_CLASS = { working: 'ok', hidden: 'bad', duplicate: 'none', available: 'none', failing: 'warn', pending: 'warn' };
+            var STATE_ORDER = ['working', 'hidden', 'duplicate', 'available', 'failing', 'pending'];
             var defaultFilterApplied = false;
             var forceRender = false;
             var startedSeen = true;
@@ -951,6 +1010,7 @@
                 { state: '', label: 'All channels', cls: 'all' },
                 { state: 'working', label: 'Working', cls: 'ok' },
                 { state: 'hidden', label: 'Hidden (not streaming)', cls: 'bad' },
+                { state: 'duplicate', label: 'Left out (duplicate)', cls: 'none' },
                 { state: 'available', label: 'Available to add', cls: 'none' },
                 { state: 'failing', label: 'Failing', cls: 'warn' },
                 { state: 'pending', label: 'Waiting for a check', cls: 'warn' }
@@ -1003,6 +1063,29 @@
             el('btnExcludeShown').addEventListener('click', function () { selectKeys(shownKeys(), false); });
             el('btnResetShown').addEventListener('click', function () { selectKeys(shownKeys(), null); });
 
+            // ---------- duplicates ----------
+            function renderDuplicates(status) {
+                var rows = status.Skipped || [], body = el('dupRows');
+                body.innerHTML = '';
+                rows.forEach(function (d) {
+                    var tr = document.createElement('tr');
+                    [d.Name, (d.OtherName ? d.OtherName + ' - ' : '') + (d.OtherSource || ''), d.MatchedBy, d.Reason].forEach(function (t) {
+                        var td = document.createElement('td'); td.textContent = t || ''; tr.appendChild(td);
+                    });
+                    body.appendChild(tr);
+                });
+                el('dupCount').textContent = rows.length ? '(' + rows.length + ')' : '';
+                var run = status.LastRun || {};
+                el('dupNone').style.display = rows.length ? 'none' : '';
+                el('dupNone').textContent = !run.Finished ? 'The check runs with the first channel refresh.' : 'None: no Pluto TV channel is on a higher-priority tuner.';
+                var kept = run.DuplicatesKept || [];
+                el('dupKeptBox').style.display = kept.length ? '' : 'none';
+                var ul = el('dupKept'); ul.innerHTML = '';
+                kept.forEach(function (k) { var li = document.createElement('li'); li.textContent = k; ul.appendChild(li); });
+                var notes = run.DuplicateNotes || [];
+                el('dupSources').textContent = notes.length ? 'Other sources at the last check: ' + notes.join('; ') : '';
+            }
+
             // ---------- status / progress ----------
             function renderStatus(status) {
                 var run = status.LastRun;
@@ -1018,6 +1101,8 @@
                 var samples = (run && run.Samples) || [];
                 el('Samples').value = samples.join('\n\n');
                 el('sampleBox').style.display = samples.length ? '' : 'none';
+
+                renderDuplicates(status);
 
                 iconVersion = status.IconVersion || 1;
                 var pct = Math.max(0, Math.min(100, Math.round(status.Progress || 0)));
@@ -1357,9 +1442,9 @@
 
             // ---------- settings ----------
             var sourceFields = ['KnownRegions', 'BootUrl', 'BootParameters', 'ChannelsUrl', 'GuideChannelsUrl', 'CategoriesUrl', 'StreamTemplate', 'UserAgent'];
-            var textFields = ['Regions', 'ServerBaseUrl', 'GroupBy', 'VideoMode', 'ExcludeGroups', 'ExcludeChannels', 'CategoryRules'].concat(sourceFields);
+            var textFields = ['Regions', 'ServerBaseUrl', 'GroupBy', 'VideoMode', 'ExcludeGroups', 'ExcludeChannels', 'CategoryRules', 'DuplicatePriority', 'DuplicateMatching', 'DuplicateAlwaysKeep', 'DuplicateAlwaysSkip'].concat(sourceFields);
             var numFields = { GuideHours: 48, FailureThreshold: 2, CheckConcurrency: 4 };
-            var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions', 'RefreshJellyfinGuide', 'CaptureStreams', 'GuideProgrammePictures'];
+            var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions', 'RefreshJellyfinGuide', 'CaptureStreams', 'GuideProgrammePictures', 'DuplicateCheck', 'DuplicateRequireWorking'];
 
             function syncNumberOptions() { el('numberOptions').classList.toggle('ptv-off', !el('ShowChannelNumbers').checked); }
             el('ShowChannelNumbers').addEventListener('change', syncNumberOptions);
@@ -1372,13 +1457,14 @@
                     [].forEach.call(page.querySelectorAll('input[name=ChannelNumbering]'), function (r) { r.checked = r.value === scheme; });
                     el('ChannelNumberOffset').value = c.ChannelNumberOffset || 0;
                     syncNumberOptions();
-                    textFields.forEach(function (f) { el(f).value = c[f] || (f === 'GroupBy' ? 'genre' : f === 'Regions' ? 'local' : f === 'VideoMode' ? 'Copy' : ''); });
+                    textFields.forEach(function (f) { el(f).value = c[f] || (f === 'GroupBy' ? 'genre' : f === 'Regions' ? 'local' : f === 'VideoMode' ? 'Copy' : f === 'DuplicateMatching' ? 'Strict' : ''); });
                     Object.keys(numFields).forEach(function (f) { el(f).value = c[f]; });
                     boolFields.forEach(function (f) { el(f).checked = !!c[f]; });
                     Dashboard.hideLoadingMsg();
                     return api('PlutoTV/Defaults');
                 }).then(function (d) {
                     sourceFields.forEach(function (f) { el(f).placeholder = d[f] || ''; });
+                    el('DuplicatePriority').placeholder = d.DuplicatePriority || '';
                     forceRender = true;
                     return refreshStatus();
                 });
@@ -1446,7 +1532,7 @@
                 var tab = 'status', adv = false;
                 try { tab = sessionStorage.getItem('ptvTab') || 'status'; adv = localStorage.getItem('ptvAdvanced') === '1'; } catch (e) { }
                 setAdvanced(adv);
-                if (!adv && ['lineup', 'health', 'livetv', 'sources'].indexOf(tab) >= 0) { tab = 'status'; }
+                if (!adv && ['dupes', 'lineup', 'health', 'livetv', 'sources'].indexOf(tab) >= 0) { tab = 'status'; }
                 showTab(tab);
                 loadConfig();
                 startStreams();

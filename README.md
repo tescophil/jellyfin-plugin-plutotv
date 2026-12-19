@@ -69,8 +69,11 @@ restart Jellyfin; it fetches and checks your channels by itself and you're done.
 - **Active streams at a glance.** A chip at the top of every tab shows how many Pluto streams are running.
 - **A live activity log** on the Log tab: timestamped and colour-coded, it shows streams starting and stopping, ad
   breaks, stitching between pieces, silence fills, refreshes and every channel that fails its check.
-- **A simple settings page.** Only Status, Channels and Log show by default; **Show advanced** reveals the lineup, stream
-  check, playback and data source settings.
+- **No duplicate channels across plugins.** A shared duplicate check (also in the BBC and Plex TV plugins) leaves
+  out a Pluto channel when a higher-priority tuner (by default the BBC plugin) already has a working copy. The order
+  is yours to change on the Duplicates tab.
+- **A simple settings page.** Only Status, Channels and Log show by default; **Show advanced** reveals the duplicate
+  check, lineup, stream check, playback and data source settings.
 - **Better categories** (Movies, Kids, Sports...) from Pluto's own lists, plus manual overrides.
 - **Generated icons** with the channel name for channels that have no logo.
 - **Configurable data sources**, in case Pluto changes its web addresses.
