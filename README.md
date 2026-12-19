@@ -2,6 +2,8 @@
 
 <p align="center"><img src="assets/logo.png" alt="Jellyfin Pluto TV plugin logo" width="480"></p>
 
+<p align="center"><a href="https://jellywatch.app/hub/pluto-tv"><img src="https://jellywatch.app/hub/pluto-tv/badge.svg" alt="Listed on JellyWatch Hub"></a></p>
+
 A Jellyfin plugin that puts [Pluto TV](https://pluto.tv)'s free live channels into Jellyfin Live TV, and
 **checks that each channel is really streaming video** before it shows up.
 
