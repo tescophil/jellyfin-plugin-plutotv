@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.1.25.12",
+        "changelog": "## Changes\n\n- **Updated plugin logo.** A restyled logo that matches the BBC Live TV and Now and Next plugins, on Jellyfin's\n  Plugins page, in the plugin catalogue and as the icon at the top of the settings page.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.25/pluto-tv_1.1.25.12.zip",
+        "checksum": "264f7b60e8fd50e9f1416ee2eb73c21c",
+        "timestamp": "2026-12-19T10:48:34Z"
+      },
+      {
+        "version": "1.1.25.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n## Changes\n\n- **Updated plugin logo.** A restyled logo that matches the BBC Live TV and Now and Next plugins, on Jellyfin's\n  Plugins page, in the plugin catalogue and as the icon at the top of the settings page.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.25/pluto-tv_1.1.25.11.zip",
+        "checksum": "fe082e17f5c95676a43328beb21ad828",
+        "timestamp": "2026-12-19T10:48:34Z"
+      },
+      {
         "version": "1.1.24.12",
         "changelog": "## Changes\n\n- **New plugin logo.** The logo on Jellyfin's Plugins page and in the plugin catalogue is now 16:9 (1280\u00d7720), so it\n  fits the plugin card without being cropped and sits in line with the other plugin logos.\n- **New icon on the settings page.** The header icon matches the new logo.",
         "targetAbi": "12.0.0.0",
