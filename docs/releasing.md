@@ -49,22 +49,26 @@ Releases are what Jellyfin's plugin repository points at, so every version is a 
 
 ### Automatic (recommended)
 
-Push a tag. A GitHub Action builds on Linux for both Jellyfin 12 and 10.11, attaches both zips to a GitHub
-release, and adds both to `manifest.json` on `main` with their download links, checksums and targetAbi:
+Add the release notes as `release-notes/vX.Y.Z.md` in a pull request and merge it into `main`. That is all: a
+GitHub Action sees the new notes file, builds on Linux for both Jellyfin 12 and 10.11, creates the tag `vX.Y.Z`
+and a GitHub release with both zips, and adds both to `manifest.json` on `main` with their download links,
+checksums and targetAbi. No tag needs pushing.
+
+`release-notes/v1.1.2.md` produces plugin versions `1.1.2.12` (Jellyfin 12) and `1.1.2.11` (Jellyfin 10.11);
+versions must have three numbers. The file is used for both the GitHub release notes and the manifest changelog
+that Jellyfin shows. A merge that adds no new notes file releases nothing, and a version that already has a tag
+is never released again.
+
+Pushing a tag by hand still works as a fallback, for example to release without a notes file (the notes are then
+generated from your commits and the manifest changelog is just "Release v1.1.2"):
 
 ```bash
-git tag v1.1.0
-git push origin v1.1.0
+git tag v1.1.2
+git push origin v1.1.2
 ```
 
-Tag `v1.1.2` produces plugin versions `1.1.2.12` (Jellyfin 12) and `1.1.2.11` (Jellyfin 10.11); tags must have
-three numbers. Write the release notes first in `release-notes/v1.1.2.md` (named
-after the tag) and commit them: the Action uses that file for both the GitHub release notes and the manifest
-changelog that Jellyfin shows. Without the file, the release notes are generated from your commits and the manifest
-changelog is just "Release v1.1.2".
-
-The Action does nothing if a release for the tag already exists, so you can also publish by hand (below) without it
-interfering.
+The Action does nothing if a release for the version already exists, so a tag pushed after an automatic release,
+or a release published by hand (below), does not run twice.
 
 ### Manual
 
