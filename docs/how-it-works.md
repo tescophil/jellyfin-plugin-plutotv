@@ -144,7 +144,7 @@ a refresh and when its settings are saved, it adds or repairs its own tuner and 
 ## Storage
 
 Settings use Jellyfin's normal plugin configuration file. The channel list, health results and your tick choices
-live in `state.json` in the plugin's data folder, written atomically. Guide data is kept only for included channels
+live in `state.json` in `plutotv` under Jellyfin's data directory (not the install folder, which changes with every update), written atomically. Guide data is kept only for included channels
 to keep it small.
 
 ## Source layout

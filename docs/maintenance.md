@@ -32,7 +32,7 @@ Live TV at every start and repairs them if needed, without adding duplicates.
 | What | Where |
 | --- | --- |
 | Plugin settings | `Jellyfin.Plugin.PlutoTV.xml` in Jellyfin's `plugins/configurations` folder (config directory) |
-| Channel list, health results and your tick choices | `state.json` in the plugin's data folder under Jellyfin's plugins directory |
+| Channel list, health results and your tick choices | `state.json` in `plutotv` under Jellyfin's data directory (`/var/lib/jellyfin/data/plutotv` on Linux). Versions before 1.1.23 kept it in the plugin's install folder, which a catalogue update replaced |
 | Guide data Jellyfin has downloaded | Jellyfin's cache directory (`xmltv` folder) |
 
 To back up your setup, copy the settings file and `state.json`.
@@ -84,4 +84,4 @@ URLs before pasting.
 
 1. Remove the Pluto TV tuner and guide provider under **Dashboard > Live TV**.
 2. **Dashboard > Plugins > Pluto TV > Uninstall** (or delete the plugin folder), then restart Jellyfin.
-3. Optionally delete `Jellyfin.Plugin.PlutoTV.xml` and the plugin's data folder.
+3. Optionally delete `Jellyfin.Plugin.PlutoTV.xml` and the `plutotv` folder in Jellyfin's data directory.

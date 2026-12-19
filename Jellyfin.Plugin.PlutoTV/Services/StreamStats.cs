@@ -14,7 +14,7 @@ public class ChannelStreamStats
 
 /// <summary>
 /// Per-channel stream counts and last-streamed times for the Status tab, keyed by channel key ("{plutoId}-{region}").
-/// Kept in a small file of its own (stream-stats.json in the plugin's data folder) so a stream starting doesn't
+/// Kept in a small file of its own (stream-stats.json in the plugin's state folder) so a stream starting doesn't
 /// rewrite the much larger channel state.
 /// </summary>
 public static class StreamStats
@@ -22,7 +22,7 @@ public static class StreamStats
     private static readonly object Lock = new();
     private static Dictionary<string, ChannelStreamStats>? _stats;
 
-    private static string FilePath => Path.Combine(Plugin.Instance!.DataFolderPath, "stream-stats.json");
+    private static string FilePath => Plugin.Instance!.StateFile("stream-stats.json");
 
     private static Dictionary<string, ChannelStreamStats> Loaded()
     {
@@ -58,7 +58,7 @@ public static class StreamStats
     {
         try
         {
-            Directory.CreateDirectory(Plugin.Instance!.DataFolderPath);
+            Directory.CreateDirectory(Plugin.Instance!.StateFolder);
             var tmp = FilePath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(_stats));
             File.Move(tmp, FilePath, true);
