@@ -1,5 +1,7 @@
 # Pluto TV for Jellyfin
 
+<p align="center"><img src="assets/logo.png" alt="Jellyfin Pluto TV plugin logo" width="300"></p>
+
 A Jellyfin plugin that puts [Pluto TV](https://pluto.tv)'s free live channels into Jellyfin Live TV, and
 **checks that each channel is really streaming video** before it shows up.
 
