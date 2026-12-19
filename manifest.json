@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.1.27.12",
+        "changelog": "## Changes\n\n- **Duplicate check across plugins.** Pluto TV now leaves out channels that a higher-priority tuner in Jellyfin's\n  Live TV already has working. The priority list defaults to BBC > Pluto > Plex, so a channel the BBC plugin streams\n  is left out of Pluto TV, while Pluto TV never gives way to Plex. A copy only counts if it works: the other plugin's\n  own stream check is used when it shares one, otherwise its stream is probed. Other tuners are never changed.\n- **Duplicates tab** (under **Show advanced**): the channels left out and why, the priority list, strict or loose\n  name matching, and always-keep / always-leave-out lists. Left-out channels show as *Duplicate* on the Channels tab.\n- Pluto TV now shares its own stream-check results with the BBC and Plex TV plugins' duplicate checks.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.27/pluto-tv_1.1.27.12.zip",
+        "checksum": "f3f42ac8d6df863d4a1f4d0d3c5e79ea",
+        "timestamp": "2026-12-19T16:08:00Z"
+      },
+      {
+        "version": "1.1.27.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n## Changes\n\n- **Duplicate check across plugins.** Pluto TV now leaves out channels that a higher-priority tuner in Jellyfin's\n  Live TV already has working. The priority list defaults to BBC > Pluto > Plex, so a channel the BBC plugin streams\n  is left out of Pluto TV, while Pluto TV never gives way to Plex. A copy only counts if it works: the other plugin's\n  own stream check is used when it shares one, otherwise its stream is probed. Other tuners are never changed.\n- **Duplicates tab** (under **Show advanced**): the channels left out and why, the priority list, strict or loose\n  name matching, and always-keep / always-leave-out lists. Left-out channels show as *Duplicate* on the Channels tab.\n- Pluto TV now shares its own stream-check results with the BBC and Plex TV plugins' duplicate checks.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.27/pluto-tv_1.1.27.11.zip",
+        "checksum": "4b6fada2030d04fef584fe8076d1b5f7",
+        "timestamp": "2026-12-19T16:08:00Z"
+      },
+      {
         "version": "1.1.26.12",
         "changelog": "## Changes\n\n- **Settings page header.** The subtitle now reads \"Pluto TV's live channels and guide for Jellyfin\" and shows the\n  running plugin version, in line with the BBC Live TV plugin.\n- **Settings page icon.** The header icon now shows the whole logo, at the same size as the other plugins' icons.",
         "targetAbi": "12.0.0.0",
