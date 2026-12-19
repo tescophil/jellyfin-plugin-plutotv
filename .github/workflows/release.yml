@@ -1,27 +1,57 @@
 name: Release
 
-# Push a tag like v1.1.0 to build the plugin for Jellyfin 12 and 10.11, publish a GitHub release and update manifest.json.
+# Releases happen by themselves: merging a PR that adds release-notes/vX.Y.Z.md to main builds the plugin for
+# Jellyfin 12 and 10.11, creates tag vX.Y.Z with a GitHub release carrying both zips, and updates manifest.json.
+# Pushing a tag like v1.1.0 by hand still works as a fallback. Either way a version is only released once: the
+# tag this Action creates (with the built-in token) does not start another run, and a run for a version that
+# already has a release does nothing.
 on:
   push:
+    branches: [main]
+    paths: ['release-notes/v*.md']
     tags: ['v*']
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Skip if this release was already published by hand
+      - name: Work out which version to release
         id: exists
         env:
           GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          sleep 20
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "A release for $GITHUB_REF_NAME already exists; nothing to do."
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag="$GITHUB_REF_NAME"
+            sleep 20
+          else
+            # A push to main: release the newest release-notes/vX.Y.Z.md this push added, if any.
+            if [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
+              echo "No previous commit to compare with; nothing to do."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            tag="$(git diff --name-only --diff-filter=A "$BEFORE" "$GITHUB_SHA" -- 'release-notes/v*.md' \
+                   | sed -n 's#^release-notes/\(v[0-9]*\.[0-9]*\.[0-9]*\)\.md$#\1#p' | sort -V | tail -n1)"
+            if [ -z "$tag" ]; then
+              echo "This push added no new release notes; nothing to do."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+              echo "Tag $tag already exists; nothing to do."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "A release for $tag already exists; nothing to do."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -33,8 +63,10 @@ jobs:
       - name: Work out the versions
         if: steps.exists.outputs.skip != 'true'
         id: v
+        env:
+          TAG: ${{ steps.exists.outputs.tag }}
         run: |
-          tag="${GITHUB_REF_NAME#v}"
+          tag="${TAG#v}"
           # Each release is built twice. The last number says which Jellyfin it is for:
           #   v1.2.3 -> 1.2.3.12 (Jellyfin 12.x) and 1.2.3.11 (Jellyfin 10.11.x)
           # A 12.x server sees both entries in the manifest and installs the higher number, so the 12 build must
@@ -55,31 +87,33 @@ jobs:
         if: steps.exists.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.exists.outputs.tag }}
         run: |
-          notes="release-notes/$GITHUB_REF_NAME.md"
+          notes="release-notes/$TAG.md"
           if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
-          gh release create "$GITHUB_REF_NAME" \
+          gh release create "$TAG" \
             "dist/pluto-tv_${{ steps.v.outputs.v12 }}.zip" "dist/pluto-tv_${{ steps.v.outputs.v1011 }}.zip" \
-            --title "Pluto TV ${GITHUB_REF_NAME#v}" "$@"
+            --target "$GITHUB_SHA" --title "Pluto TV ${TAG#v}" "$@"
 
       - name: Update manifest.json on main
         if: steps.exists.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.exists.outputs.tag }}
         run: |
           git fetch origin main
           git checkout -B main origin/main
-          notes="release-notes/$GITHUB_REF_NAME.md"
-          if [ -f "$notes" ]; then changelog="$(cat "$notes")"; else changelog="Release $GITHUB_REF_NAME"; fi
+          notes="release-notes/$TAG.md"
+          if [ -f "$notes" ]; then changelog="$(cat "$notes")"; else changelog="Release $TAG"; fi
           # 10.11 first, then 12, so the 12 build ends up at the top of the list.
           python3 scripts/update_manifest.py "${{ steps.v.outputs.v1011 }}" \
             "dist/pluto-tv_${{ steps.v.outputs.v1011 }}.zip" "$(printf 'Build for Jellyfin 10.11.x.\n\n%s' "$changelog")" \
-            --repo "$GITHUB_REPOSITORY" --tag "$GITHUB_REF_NAME" --abi 10.11.0.0
+            --repo "$GITHUB_REPOSITORY" --tag "$TAG" --abi 10.11.0.0
           python3 scripts/update_manifest.py "${{ steps.v.outputs.v12 }}" \
             "dist/pluto-tv_${{ steps.v.outputs.v12 }}.zip" "$changelog" \
-            --repo "$GITHUB_REPOSITORY" --tag "$GITHUB_REF_NAME" --abi 12.0.0.0
+            --repo "$GITHUB_REPOSITORY" --tag "$TAG" --abi 12.0.0.0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add manifest.json
-          git commit -m "Add ${GITHUB_REF_NAME#v} (Jellyfin 12 and 10.11 builds) to the plugin manifest"
+          git commit -m "Add ${TAG#v} (Jellyfin 12 and 10.11 builds) to the plugin manifest"
           git push origin main
