@@ -165,6 +165,24 @@ Pluto only fills some ad slots for web-type sessions like the plugin's. Where it
 bumper or "back soon" card instead, so you may see those in Jellyfin where the official app shows ads. That is
 Pluto's choice, not a fault.
 
+## Programme pictures
+
+**Programme pictures in the guide** (on the Guide tab) is **off** by default. With it off, every programme shows its
+channel's logo instead, on a 16:9 card with an even margin, so the guide still looks tidy.
+
+Turning it on gives each programme its own picture, but it costs a lot of time and disk space:
+
+- **Refresh Guide is much slower.** Jellyfin downloads and saves a separate copy of every programme's picture each
+  time it refreshes the guide. On one Raspberry Pi with a 7-day guide across all of its tuners, Refresh Guide took about **106 minutes**
+  with pictures and about **20 minutes** without.
+- **The pictures fill up the disk.** Jellyfin keeps every downloaded picture in its metadata folder. On the same
+  server they took about **11 GB**.
+
+The channel logos take almost no time and space: the plugin saves each logo once, and Jellyfin uses that one file
+for every programme on the channel without downloading anything.
+
+Changing the default only affects new installs. If you already have the plugin, your saved setting stays as it is.
+
 ## Requirements
 
 - **Jellyfin 12.x or 10.11.x.** Each release has two builds, one per Jellyfin version, and the plugin repository

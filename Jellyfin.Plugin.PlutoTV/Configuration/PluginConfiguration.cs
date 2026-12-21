@@ -141,8 +141,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>
     /// Put each programme's picture in the guide. Jellyfin downloads and stores every programme picture on each
     /// Refresh Guide (thousands a day), which is most of that task's time on a small server.
+    /// Off by default: programmes then show their channel's logo (see ChannelLogos).
     /// </summary>
-    public bool GuideProgrammePictures { get; set; } = true;
+    public bool GuideProgrammePictures { get; set; }
 
     public bool HealthChecksEnabled { get; set; } = true;
 
