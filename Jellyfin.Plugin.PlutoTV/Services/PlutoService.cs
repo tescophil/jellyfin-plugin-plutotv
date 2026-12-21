@@ -22,6 +22,7 @@ public class PlutoService
     private readonly ChannelStore _store;
     private readonly HealthChecker _checker;
     private readonly ChannelDedupe _dedupe;
+    private readonly IHttpClientFactory _httpFactory;
     private readonly ILogger<PlutoService> _logger;
     private readonly SemaphoreSlim _run = new(1, 1);
 
@@ -39,6 +40,7 @@ public class PlutoService
         _store = store;
         _checker = checker;
         _logger = logger;
+        _httpFactory = httpFactory;
         _dedupe = new ChannelDedupe(DedupeName, config, paths, services, httpFactory, logger);
     }
 
@@ -186,6 +188,19 @@ public class PlutoService
             progress?.Report(10);
 
             var included = _store.GetViews(cfg).Where(v => v.Included).Select(v => v.Channel).ToList();
+
+            // Saved once and reused: programmes show their channel's logo when programme pictures are off.
+            Phase = "Saving channel logos";
+            try
+            {
+                var http = _httpFactory.CreateClient(MediaBrowser.Common.Net.NamedClient.Default);
+                await ChannelLogos.SyncAsync(fetched, http, _logger, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "Could not save channel logos");
+            }
+
             if (runHealthChecks && cfg.HealthChecksEnabled && included.Count > 0)
             {
                 Phase = "Checking streams";
