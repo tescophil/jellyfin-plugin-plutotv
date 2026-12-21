@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.1.30.12",
+        "changelog": "- **Fixed: the Guide tab help text was squashed into a narrow column, one word per line, and ran over the settings below it.** The new spacing in the last release reused a style name already used for the small checkboxes in the Channels list, so each guide option was squeezed to checkbox width. It now has a style name of its own.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.30/pluto-tv_1.1.30.12.zip",
+        "checksum": "bd606f52fa712653a4368856e3900ac9",
+        "timestamp": "2026-12-21T08:01:15Z"
+      },
+      {
+        "version": "1.1.30.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **Fixed: the Guide tab help text was squashed into a narrow column, one word per line, and ran over the settings below it.** The new spacing in the last release reused a style name already used for the small checkboxes in the Channels list, so each guide option was squeezed to checkbox width. It now has a style name of its own.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.30/pluto-tv_1.1.30.11.zip",
+        "checksum": "ac2cc1336355d018de8751062c3dade6",
+        "timestamp": "2026-12-21T08:01:15Z"
+      },
+      {
         "version": "1.1.29.12",
         "changelog": "- **Tidier Guide tab.** The guide checkboxes each have their own space instead of running into the one above, so the Guide tab now looks the same in the Pluto TV, Plex TV and BBC Live TV plugins.\n- **Clearer help text for the guide refresh option:** \"Runs Jellyfin's Refresh Guide task when the plugin Refresh Channels task finishes, so new channels and programmes show up straight away. With this on you do not need your own schedule for it.\"",
         "targetAbi": "12.0.0.0",
