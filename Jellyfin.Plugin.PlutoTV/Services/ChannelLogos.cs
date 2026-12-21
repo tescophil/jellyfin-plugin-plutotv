@@ -15,8 +15,9 @@ namespace Jellyfin.Plugin.PlutoTV.Services;
 /// when they all share one address), which is what made it slow. A picture that is a file path is used where it is,
 /// so a channel's logo is fetched once here and Refresh Guide downloads nothing.
 /// </para>
-/// File names come from the logo's address (or, for generated logos, the channel name), so a changed logo gets a new
-/// file and Jellyfin picks it up at its next guide refresh.
+/// Each logo is saved on a 16:9 card with a margin (<see cref="LogoCanvas"/>). File names come from the logo's address
+/// (or, for generated logos, the channel name) and the card's version, so a changed logo or look gets a new file and
+/// Jellyfin picks it up at its next guide refresh.
 /// </summary>
 public static class ChannelLogos
 {
@@ -77,6 +78,13 @@ public static class ChannelLogos
                     ext = ".png";
                 }
 
+                // On a 16:9 card with a margin, so every channel's picture looks alike (see LogoCanvas).
+                if (LogoCanvas.Render(bytes!) is { } card)
+                {
+                    bytes = card;
+                    ext = ".png";
+                }
+
                 var stem = Stem(c);
                 var path = Path.Combine(Folder, stem + ext);
                 var temp = path + ".tmp";
@@ -90,7 +98,9 @@ public static class ChannelLogos
         foreach (var file in Directory.EnumerateFiles(Folder))
         {
             var stem = Path.GetFileNameWithoutExtension(file);
-            if (!wanted.Contains(stem) || file.EndsWith(".tmp", StringComparison.Ordinal))
+            // Kept for two days after they stop being used: Jellyfin's guide points at them until its next refresh.
+            var unused = !wanted.Contains(stem) && File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddDays(-2);
+            if (unused || file.EndsWith(".tmp", StringComparison.Ordinal))
             {
                 try
                 {
@@ -174,7 +184,7 @@ public static class ChannelLogos
     /// <summary>File name without extension: from Pluto's logo address, or the name for a generated logo.</summary>
     private static string Stem(PlutoChannel c)
     {
-        var source = c.HasLogo ? "pluto|" + c.Logo : $"gen{IconGenerator.Version}|{c.Name}";
+        var source = (c.HasLogo ? "pluto|" + c.Logo : $"gen{IconGenerator.Version}|{c.Name}") + $"|card{LogoCanvas.Version}";
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source)), 0, 10).ToLowerInvariant();
         return hash;
     }
