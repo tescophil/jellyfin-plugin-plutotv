@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.1.31.12",
+        "changelog": "- **With \"Programme pictures in the guide\" turned off, programmes now show their channel's logo instead of a blank card.** The plugin saves each channel's logo once, in its data folder (`data/plutotv/logos`), during Refresh Channels, and the guide points every programme at that saved file. Jellyfin uses a saved file where it is, so Refresh Guide still downloads nothing per programme and stays quick. After updating, run Refresh Channels and then Refresh Guide once to fill the pictures in.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.31/pluto-tv_1.1.31.12.zip",
+        "checksum": "ad498739ec058411ec0e4e4e4ea0fcac",
+        "timestamp": "2026-12-21T09:56:25Z"
+      },
+      {
+        "version": "1.1.31.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **With \"Programme pictures in the guide\" turned off, programmes now show their channel's logo instead of a blank card.** The plugin saves each channel's logo once, in its data folder (`data/plutotv/logos`), during Refresh Channels, and the guide points every programme at that saved file. Jellyfin uses a saved file where it is, so Refresh Guide still downloads nothing per programme and stays quick. After updating, run Refresh Channels and then Refresh Guide once to fill the pictures in.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.1.31/pluto-tv_1.1.31.11.zip",
+        "checksum": "8045fa592a049e425cb48151d9f8fe12",
+        "timestamp": "2026-12-21T09:56:25Z"
+      },
+      {
         "version": "1.1.30.12",
         "changelog": "- **Fixed: the Guide tab help text was squashed into a narrow column, one word per line, and ran over the settings below it.** The new spacing in the last release reused a style name already used for the small checkboxes in the Channels list, so each guide option was squeezed to checkbox width. It now has a style name of its own.",
         "targetAbi": "12.0.0.0",
