@@ -76,8 +76,6 @@ Changes apply at the next Refresh Channels.
 | Setting | What it does |
 | --- | --- |
 | Your regions | One per line: `code` or `code,ip-address`. These regions are always fetched and their channels are ticked by default. `local` uses the server's own location. For another country use an IP address located there, for example `gb,81.2.69.142`. |
-| Hours of guide data | How much guide data to fetch for ticked channels (1-72, default 48). Pluto gives out about 12 hours per request, so the plugin asks for the guide in 12-hour pieces until it has this many hours. |
-| Programme pictures in the guide | On by default. Jellyfin downloads and saves a picture for every new programme each time it refreshes its guide, which is most of Refresh Guide's time on a small server such as a Raspberry Pi. Untick it for a much quicker refresh; the guide then shows channel logos only. The first refresh after unticking updates every programme once, so it is not quicker until the one after. |
 | Also list the channels of every known region | Fetches the other regions too, so you can see and tick their channels (shown as *Available*). A region with nothing ticked costs one request per refresh and no guide is downloaded for it. Switch off to fetch only your own regions. The list of regions is on the *Advanced* tab. |
 | Show channel numbers | Off by default: Jellyfin then lists the channels by name, in alphabetical order. On: each channel sent to Jellyfin gets a number, from the scheme below. |
 | Use Pluto TV's channel numbers | The numbers Pluto gives its channels in its own guide. Each region has its own numbers, so when channels from more than one region would share a number, the one from the region listed first keeps it and the others get a sub-number (50, 50.1, 50.2). Channels Pluto gives no number to go unnumbered. |
@@ -90,6 +88,14 @@ Changes apply at the next Refresh Channels.
 
 Saving a change to the channel numbers, regions, groups or filters doesn't refresh anything by itself: the change is
 listed as pending on the Channels tab until Jellyfin next fetches the guide (Refresh Channels, or a scheduled refresh).
+
+## Guide tab
+
+| Setting | What it does |
+| --- | --- |
+| Hours of guide data | How much guide data to fetch for ticked channels (1-72, default 48). Pluto gives out about 12 hours per request, so the plugin asks for the guide in 12-hour pieces until it has this many hours. |
+| Programme pictures in the guide | On by default. Jellyfin downloads and saves a picture for every new programme each time it refreshes its guide, which is most of Refresh Guide's time on a small server such as a Raspberry Pi. Untick it for a much quicker refresh; the guide then shows channel logos only. The first refresh after unticking updates every programme once, so it is not quicker until the one after. |
+| Refresh Jellyfin's guide after each channel refresh | On by default. Deletes Jellyfin's saved copy of the Pluto guide and starts Jellyfin's *Refresh Guide* task whenever the plugin finishes a refresh. Jellyfin otherwise reuses a downloaded guide for up to an hour, so new programmes could take a while to appear. With this on you do not need a schedule of your own for Refresh Guide Data. |
 
 ## Stream checks tab
 
@@ -140,11 +146,6 @@ picture at 30 fps. Use it only if playback freezes at ad breaks while Jellyfin i
 1080p programmes and 720p ads, and some hardware encoders (a Raspberry Pi's, for one) jam at that switch. It uses the
 hardware encoder set under *Dashboard > Playback > Transcoding*, or software (x264) if there is none or it fails to
 start. Software encoding needs a reasonably powerful CPU. It applies to streams started after saving.
-
-**Refresh Jellyfin's guide after each channel refresh** (on by default) deletes Jellyfin's saved copy of the Pluto
-guide and starts Jellyfin's *Refresh Guide* task whenever the plugin finishes a refresh. Jellyfin otherwise reuses a
-downloaded guide for up to an hour, so new programmes could take a while to appear. With this on you do not need a
-schedule of your own for Refresh Guide Data.
 
 ## Log tab
 

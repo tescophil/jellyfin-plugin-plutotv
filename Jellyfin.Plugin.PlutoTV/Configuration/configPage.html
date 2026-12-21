@@ -254,6 +254,7 @@
                 <button type="button" class="ptv-tab ptv-adv" data-tab="dupes">Duplicates</button>
                 <button type="button" class="ptv-tab" data-tab="log">Log</button>
                 <button type="button" class="ptv-tab ptv-adv" data-tab="lineup">Lineup</button>
+                <button type="button" class="ptv-tab ptv-adv" data-tab="guide">Guide</button>
                 <button type="button" class="ptv-tab ptv-adv" data-tab="health">Stream checks</button>
                 <button type="button" class="ptv-tab ptv-adv" data-tab="livetv">Playback</button>
                 <button type="button" class="ptv-tab ptv-adv" data-tab="sources">Sources</button>
@@ -416,16 +417,6 @@
                                 there, e.g. <code>gb,81.2.69.142</code>.
                             </div>
                         </div>
-                        <div class="inputContainer">
-                            <label class="inputLabel inputLabelUnfocused" for="GuideHours">Hours of guide data</label>
-                            <input id="GuideHours" is="emby-input" type="number" min="1" max="72" />
-                        </div>
-                        <label class="emby-checkbox-label"><input id="GuideProgrammePictures" type="checkbox" is="emby-checkbox" /><span>Programme pictures in the guide</span></label>
-                        <div class="fieldDescription">
-                            Jellyfin downloads and saves a picture for every programme each time it refreshes its guide, which makes
-                            Refresh Guide slow on a small server such as a Raspberry Pi. Untick for a much quicker refresh; the guide
-                            then shows channel logos only. Takes effect at the next refresh.
-                        </div>
                     </fieldset>
 
                     <fieldset class="verticalSection">
@@ -489,6 +480,29 @@
                         <div class="inputContainer">
                             <label class="inputLabel inputLabelUnfocused" for="ExcludeChannels">Exclude channels (regex)</label>
                             <input id="ExcludeChannels" is="emby-input" type="text" />
+                        </div>
+                    </fieldset>
+                    <div class="ptv-save"><button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button></div>
+                </div>
+
+                <!-- ============ Guide ============ -->
+                <div class="ptv-panel" data-panel="guide">
+                    <fieldset class="verticalSection">
+                        <legend>Guide</legend>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="GuideHours">Hours of guide data</label>
+                            <input id="GuideHours" is="emby-input" type="number" min="1" max="72" />
+                        </div>
+                        <label class="emby-checkbox-label"><input id="GuideProgrammePictures" type="checkbox" is="emby-checkbox" /><span>Programme pictures in the guide</span></label>
+                        <div class="fieldDescription">
+                            Jellyfin downloads and saves a picture for every programme each time it refreshes its guide, which makes
+                            Refresh Guide slow on a small server such as a Raspberry Pi. Untick for a much quicker refresh; the guide
+                            then shows channel logos only. Takes effect at the next refresh.
+                        </div>
+                        <label class="emby-checkbox-label"><input id="RefreshJellyfinGuide" type="checkbox" is="emby-checkbox" /><span>Refresh Jellyfin's guide after each channel refresh (recommended)</span></label>
+                        <div class="fieldDescription">
+                            Runs Jellyfin's <b>Refresh Guide</b> task when the plugin finishes, so new channels and programmes show up
+                            straight away. With this on you do not need your own schedule for it.
                         </div>
                     </fieldset>
                     <div class="ptv-save"><button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button></div>
@@ -663,14 +677,6 @@
                                 fine; a Raspberry Pi will struggle, especially at 1080p). 720p uses less CPU than 1080p.
                                 Applies to streams started after you save.
                             </div>
-                        </div>
-                    </fieldset>
-                    <fieldset class="verticalSection">
-                        <legend>Guide</legend>
-                        <label class="emby-checkbox-label"><input id="RefreshJellyfinGuide" type="checkbox" is="emby-checkbox" /><span>Refresh Jellyfin's guide after each channel refresh (recommended)</span></label>
-                        <div class="fieldDescription">
-                            Runs Jellyfin's <b>Refresh Guide</b> task when the plugin finishes, so new channels and programmes show up
-                            straight away. With this on you do not need your own schedule for it.
                         </div>
                     </fieldset>
                     <div class="ptv-save"><button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button></div>
