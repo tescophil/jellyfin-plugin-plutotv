@@ -127,9 +127,9 @@
         #PlutoConfigPage .ptv-radio { display: flex; gap: .7em; align-items: flex-start; margin: .7em 0 .2em 2.1em; cursor: pointer; }
         #PlutoConfigPage .ptv-radio input { width: 1.15em; height: 1.15em; margin: .15em 0 0; accent-color: var(--ptv-accent); flex: none; }
         #PlutoConfigPage .ptv-radio .fieldDescription { margin-top: .2em; }
-        #PlutoConfigPage .ptv-check { margin-bottom: 1.8em; }
-        #PlutoConfigPage .ptv-check:last-child { margin-bottom: 0; }
-        #PlutoConfigPage .ptv-check .fieldDescription { margin-top: .3em; }
+        #PlutoConfigPage .ptv-guideopt { margin-bottom: 1.8em; }
+        #PlutoConfigPage .ptv-guideopt:last-child { margin-bottom: 0; }
+        #PlutoConfigPage .ptv-guideopt .fieldDescription { margin-top: .3em; }
         #PlutoConfigPage .ptv-indent { margin-left: 2.1em; }
         #PlutoConfigPage .ptv-off { opacity: .45; pointer-events: none; }
         #PlutoConfigPage .ptv-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -496,7 +496,7 @@
                             <label class="inputLabel inputLabelUnfocused" for="GuideHours">Hours of guide data</label>
                             <input id="GuideHours" is="emby-input" type="number" min="1" max="72" />
                         </div>
-                        <div class="ptv-check">
+                        <div class="ptv-guideopt">
                             <label class="emby-checkbox-label"><input id="GuideProgrammePictures" type="checkbox" is="emby-checkbox" /><span>Programme pictures in the guide</span></label>
                             <div class="fieldDescription">
                                 Jellyfin downloads and saves a picture for every programme each time it refreshes its guide, which makes
@@ -504,7 +504,7 @@
                                 then shows channel logos only. Takes effect at the next refresh.
                             </div>
                         </div>
-                        <div class="ptv-check">
+                        <div class="ptv-guideopt">
                             <label class="emby-checkbox-label"><input id="RefreshJellyfinGuide" type="checkbox" is="emby-checkbox" /><span>Refresh Jellyfin's guide after each channel refresh (recommended)</span></label>
                             <div class="fieldDescription">
                                 Runs Jellyfin's <b>Refresh Guide</b> task when the plugin <b>Refresh Channels</b> task finishes, so new channels and programmes show up
