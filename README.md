@@ -55,9 +55,9 @@ restart Jellyfin; it fetches and checks your channels by itself and you're done.
   - **Counters** for how many people are watching, recordings in progress, scheduled recordings and channels in
     Live TV. Only Pluto channels are counted, so other Live TV sources on the same server don't get mixed in.
   - **Streaming now**: a table of every running Pluto stream with its status, region, how long it has run, the CPU
-    its ffmpeg uses, and for each viewer the user, the device (with app and IP address) and how Jellyfin plays it
+    used by the plugin to fetch it and by Jellyfin to play it, and for each viewer the user, the device (with app and IP address) and how Jellyfin plays it
     (direct play, direct stream or transcoding, with codecs, resolution and data rate). Under it, a CPU bar shows
-    the plugin's share of the machine in blue and the rest of the system in orange (100% means every core is busy).
+    the Pluto streams' share of the machine in blue and the rest of the system in orange (100% means every core is busy).
     The plugin's work inside Jellyfin itself can't be measured on its own, so it is counted in the orange part.
   - **Coming up**: scheduled recordings on Pluto channels, with the programme and episode, channel, time, and
     whether it is a series or a one-off recording, 5 per page.
@@ -94,7 +94,7 @@ row for each viewer.
 **Light on CPU.** The screenshot above is from a Jellyfin server on a **Raspberry Pi 4 Model B with 4 GB of RAM**,
 running eight Pluto streams at once (six people watching, two of them through Jellyfin transcoding, plus two
 recordings) in the default Copy video mode. All eight together use **33% of the Pi's CPU** (each stream's ffmpeg
-takes 0 to 11%), leaving the rest of the machine free.
+takes 0 to 11%). That was measured before 1.2.5, so it doesn't include the two transcodes Jellyfin ran itself.
 
 ![Status tab: Coming up recordings and the channel cards with last streamed and times streamed](docs/images/status-coming-up.png)
 

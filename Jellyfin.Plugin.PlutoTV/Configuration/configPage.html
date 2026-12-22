@@ -283,7 +283,7 @@
                     <div class="ptv-cpu" title="CPU use of the whole machine, all cores together (100% = every core busy)">
                         <div class="ptv-cpubar"><div id="cpuPlugin" class="seg plugin"></div><div id="cpuRest" class="seg rest"></div></div>
                         <div class="ptv-cpulegend">
-                            <span><i class="plugin"></i>Pluto plugin <b id="cpuPluginText">-</b></span>
+                            <span title="Every ffmpeg running for Pluto channels: the plugin's own, and those Jellyfin runs to re-encode or repackage them for players"><i class="plugin"></i>Pluto streams <b id="cpuPluginText">-</b></span>
                             <span><i class="rest"></i>Rest of system <b id="cpuRestText">-</b></span>
                             <span class="ptv-sub" id="cpuTotalText"></span>
                         </div>
@@ -1271,7 +1271,9 @@
                             td(tr, status.join(', '), statusSub.join(', ')).rowSpan = span;
                             td(tr, (s.Region || '').toUpperCase()).rowSpan = span;
                             td(tr, ago(s.Seconds || 0).replace(/^for /, '')).rowSpan = span;
-                            td(tr, s.FfmpegCpu == null ? 'restarting' : pct(s.FfmpegCpu)).rowSpan = span;
+                            // The plugin's own ffmpeg fetches the channel; Jellyfin runs more to re-encode or repackage it for players.
+                            td(tr, s.FfmpegPid == null ? 'restarting' : !r.CpuReady ? 'measuring…' : pct((s.FeedCpu || 0) + (s.PlaybackCpu || 0)),
+                                s.PlaybackCpu ? 'feed ' + pct(s.FeedCpu || 0) + ' · playback ' + pct(s.PlaybackCpu) : null).rowSpan = span;
                         }
                         if (v) {
                             td(tr, v.User);
@@ -1293,9 +1295,9 @@
                 var rest = total == null ? null : total - plugin;
                 el('cpuPlugin').style.width = plugin + '%';
                 el('cpuRest').style.width = (rest || 0) + '%';
-                el('cpuPluginText').textContent = pct(plugin);
-                el('cpuRestText').textContent = rest == null ? 'n/a' : pct(rest);
-                el('cpuTotalText').textContent = 'CPU ' + (total == null ? '?' : pct(total)) + ' of ' + (r.Cores || '?') + ' cores';
+                el('cpuPluginText').textContent = r.CpuReady ? pct(plugin) : '…';
+                el('cpuRestText').textContent = !r.CpuReady ? '…' : rest == null ? 'n/a' : pct(rest);
+                el('cpuTotalText').textContent = !r.CpuReady ? 'Measuring CPU…' : 'CPU ' + (total == null ? '?' : pct(total)) + ' of ' + (r.Cores || '?') + ' cores';
                 renderOverview(r);
             }
             function pollStreams() { return api('PlutoTV/Streams').then(renderStreams, function () { }); }

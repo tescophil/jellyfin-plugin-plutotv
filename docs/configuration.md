@@ -13,9 +13,10 @@ What the plugin is doing right now. It refreshes itself every 5 seconds.
   (recordings waiting to start) and Channels (Pluto channels in Live TV). Only Pluto channels are counted. Click a
   counter to jump to its section.
 - **Streaming now:** one row per running stream (one per viewer when several people watch it): status, region,
-  running time, the stream's ffmpeg CPU, user, device (with the app and IP address), and how Jellyfin plays it
+  running time, the CPU of every ffmpeg running for it (*feed* is the plugin fetching the channel, *playback* is
+  Jellyfin re-encoding or repackaging it for a player), user, device (with the app and IP address), and how Jellyfin plays it
   (direct play, direct stream or transcoding, with codecs, resolution and data rate). The CPU bar under it shows
-  the plugin's ffmpegs in blue and the rest of the machine in orange.
+  the same for all Pluto streams in blue and the rest of the machine in orange, over about the last 10 seconds.
 - **Coming up:** scheduled recordings on Pluto channels: programme and episode, channel, when, and *Series* or
   *One-off*. 5 per page by default.
 - **Channels:** a card per channel in Live TV with when it last streamed and how many times it has streamed.
