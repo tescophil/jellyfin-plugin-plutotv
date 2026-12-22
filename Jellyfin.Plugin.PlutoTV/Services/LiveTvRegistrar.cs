@@ -19,7 +19,7 @@ namespace Jellyfin.Plugin.PlutoTV.Services;
 public class LiveTvRegistrar
 {
     public const string TunerName = "Pluto TV (plugin)";
-    private const string PlaylistPath = "/PlutoTV/playlist.m3u";
+    public const string PlaylistPath = "/PlutoTV/playlist.m3u";
     private const string GuidePath = "/PlutoTV/guide.xml";
 
     private readonly IServerConfigurationManager _serverConfig;
