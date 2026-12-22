@@ -174,7 +174,7 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>"Strict" or "Loose" name matching.</summary>
     public string DuplicateMatching { get; set; } = "Strict";
 
-    /// <summary>Also match similar names when their programme schedules match.</summary>
+    /// <summary>Also match similar names when they show the same programmes.</summary>
     public bool DuplicateCompareSchedules { get; set; } = true;
 
     /// <summary>Channel names never skipped, one per line.</summary>
