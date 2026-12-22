@@ -556,10 +556,16 @@
                         <div class="selectContainer">
                             <label class="selectLabel" for="DuplicateMatching">Name matching</label>
                             <select id="DuplicateMatching" is="emby-select">
-                                <option value="Strict">Strict: same name, ignoring case, punctuation and HD/UK-style endings</option>
+                                <option value="Strict">Strict: same name, ignoring case, spaces, punctuation and HD/UK-style endings</option>
                                 <option value="Loose">Loose: also ignore words like TV, Channel, The, and allow one name to start the other</option>
                             </select>
                             <div class="fieldDescription">Channels also match when their guide ids (tvg-id, call sign) are the same.</div>
+                        </div>
+                        <label class="emby-checkbox-label"><input id="DuplicateCompareSchedules" type="checkbox" is="emby-checkbox" /><span>Compare the programme schedules too (recommended)</span></label>
+                        <div class="fieldDescription ptv-indent">
+                            Channels with the same name are both kept when their schedules clearly differ (20% or less the same), and
+                            channels with similar names count as duplicates when their schedules clearly match (70% or more).
+                            Without guide data for both, the name decides. The match is shown in the lists above.
                         </div>
                         <div class="inputContainer">
                             <label for="DuplicateAlwaysKeep" style="display:block">Always keep (one channel name per line)</label>
@@ -1458,7 +1464,7 @@
             var sourceFields = ['KnownRegions', 'BootUrl', 'BootParameters', 'ChannelsUrl', 'GuideChannelsUrl', 'CategoriesUrl', 'StreamTemplate', 'UserAgent'];
             var textFields = ['Regions', 'ServerBaseUrl', 'GroupBy', 'VideoMode', 'ExcludeGroups', 'ExcludeChannels', 'CategoryRules', 'DuplicatePriority', 'DuplicateMatching', 'DuplicateAlwaysKeep', 'DuplicateAlwaysSkip'].concat(sourceFields);
             var numFields = { GuideHours: 48, FailureThreshold: 2, CheckConcurrency: 4 };
-            var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions', 'RefreshJellyfinGuide', 'CaptureStreams', 'GuideProgrammePictures', 'DuplicateCheck', 'DuplicateRequireWorking'];
+            var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions', 'RefreshJellyfinGuide', 'CaptureStreams', 'GuideProgrammePictures', 'DuplicateCheck', 'DuplicateRequireWorking', 'DuplicateCompareSchedules'];
 
             function syncNumberOptions() { el('numberOptions').classList.toggle('ptv-off', !el('ShowChannelNumbers').checked); }
             el('ShowChannelNumbers').addEventListener('change', syncNumberOptions);
