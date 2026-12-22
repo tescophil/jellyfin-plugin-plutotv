@@ -238,6 +238,7 @@ public class PlutoService
         Priority = cfg.DuplicatePriority,
         RequireWorkingCopy = cfg.DuplicateRequireWorking,
         LooseMatching = string.Equals(cfg.DuplicateMatching, "Loose", StringComparison.OrdinalIgnoreCase),
+        CompareSchedules = cfg.DuplicateCompareSchedules,
         AlwaysKeep = cfg.DuplicateAlwaysKeep,
         AlwaysSkip = cfg.DuplicateAlwaysSkip
     };
@@ -268,7 +269,13 @@ public class PlutoService
 
         try
         {
-            var result = await _dedupe.FindSkipsAsync(ours, settings, cfg.RegisteredTunerId, ct).ConfigureAwait(false);
+            var byKey = included.ToDictionary(c => c.Key, StringComparer.Ordinal);
+            Task<IReadOnlyList<DedupeProgramme>> ScheduleOf(DedupeChannel ch, CancellationToken token) =>
+                Task.FromResult<IReadOnlyList<DedupeProgramme>>(byKey[ch.Key].Programmes.Select(p => new DedupeProgramme
+                {
+                    Start = p.Start, Stop = p.Stop, Title = p.Title, SubTitle = p.SubTitle, Season = p.Season, Episode = p.Episode
+                }).ToList());
+            var result = await _dedupe.FindSkipsAsync(ours, settings, cfg.RegisteredTunerId, ScheduleOf, ct).ConfigureAwait(false);
             var skipped = result.Skipped.Select(s => new SkippedChannel
             {
                 Key = s.Key,

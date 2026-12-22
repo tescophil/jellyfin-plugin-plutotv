@@ -15,8 +15,12 @@
 //   per plugin in Jellyfin's data folder, under livetv-dedupe/). For a source that publishes nothing (an older plugin
 //   version, an aerial tuner, a plain M3U), the copy's stream is probed directly: its HLS playlist or MPEG-TS stream
 //   has to deliver real media.
-// - Channels match by cleaned-up name (case, punctuation and suffixes such as HD/UK ignored; "loose" matching also
+// - Channels match by cleaned-up name (case, spaces, punctuation and suffixes such as HD/UK ignored; "loose" matching also
 //   ignores filler words such as "TV" and "Channel") or by guide id (tvg-id / call sign).
+// - Names are then checked against the programme guides, when both copies have one. The same name is a duplicate unless
+//   the schedules clearly differ; a similar name ("The Wicked Tuna Channel" and "Wicked Tuna") is a duplicate only when
+//   the schedules clearly match. Without a usable guide the name decides. The other copy's guide is read from the XMLTV
+//   guides set up in Live TV, so it works for any tuner.
 // - Always-keep and always-skip lists override the check for single channels.
 
 using System.Collections.Concurrent;
@@ -26,6 +30,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.LiveTv;
 using MediaBrowser.Model.LiveTv;
@@ -57,6 +63,9 @@ public sealed class DedupeSettings
     /// <summary>Loose matching: also ignore filler words ("TV", "Channel", "The"...) and allow one name to be the start of the other.</summary>
     public bool LooseMatching { get; set; }
 
+    /// <summary>Compare the programme guides too: see <see cref="ScheduleCompare"/>.</summary>
+    public bool CompareSchedules { get; set; } = true;
+
     /// <summary>Channel names (or keys) never skipped, one per line.</summary>
     public string AlwaysKeep { get; set; } = string.Empty;
 
@@ -82,6 +91,23 @@ public sealed class DedupeChannel
     public bool Published { get; set; } = true;
 }
 
+/// <summary>One programme of a channel's guide, as the schedule comparison sees it.</summary>
+public sealed class DedupeProgramme
+{
+    public DateTimeOffset Start { get; set; }
+
+    public DateTimeOffset Stop { get; set; }
+
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>The episode's title, if any.</summary>
+    public string? SubTitle { get; set; }
+
+    public int? Season { get; set; }
+
+    public int? Episode { get; set; }
+}
+
 /// <summary>A channel left out, and why.</summary>
 public sealed class DedupeSkip
 {
@@ -103,7 +129,7 @@ public sealed class DedupeSkip
     public string Reason { get; set; } = string.Empty;
 }
 
-/// <summary>A channel that matched a higher-priority copy but was kept, because that copy did not work.</summary>
+/// <summary>A channel that matched a higher-priority copy but was kept: that copy did not work, or its schedule differs.</summary>
 public sealed class DedupeKept
 {
     public string Key { get; set; } = string.Empty;
@@ -124,6 +150,147 @@ public sealed class DedupeResult
 
     /// <summary>Problems worth showing (a tuner's channels could not be read...).</summary>
     public List<string> Notes { get; set; } = new();
+}
+
+/// <summary>How much of two channels' schedules is the same.</summary>
+public static class ScheduleCompare
+{
+    /// <summary>At or below this percentage, channels with the same name are different channels.</summary>
+    public const int ClearlyDifferent = 20;
+
+    /// <summary>From this percentage, channels with similar names are the same channel.</summary>
+    public const int ClearlySame = 70;
+
+    /// <summary>How far back and ahead of now programmes are compared.</summary>
+    internal static readonly TimeSpan Back = TimeSpan.FromHours(6);
+
+    internal static readonly TimeSpan Ahead = TimeSpan.FromHours(24);
+
+    private static readonly TimeSpan SameStart = TimeSpan.FromMinutes(10);
+
+    private enum Verdict
+    {
+        Unknown,
+        Different,
+        Same
+    }
+
+    /// <summary>
+    /// The share of the time both guides cover, 0 to 100, in which the channels show the same programme. Null when
+    /// there is too little to compare: fewer than 4 programmes or 3 hours that say anything either way. On a channel that
+    /// shows one series all day the titles alone say nothing, so the episode has to match.
+    /// </summary>
+    public static int? Percent(
+        IReadOnlyList<DedupeProgramme> ours, IReadOnlyList<DedupeProgramme> theirs, string ourName, string theirName, DateTimeOffset now)
+    {
+        if (ours.Count == 0 || theirs.Count == 0)
+        {
+            return null;
+        }
+
+        var from = new[] { now - Back, ours.Min(p => p.Start), theirs.Min(p => p.Start) }.Max();
+        var to = new[] { now + Ahead, ours.Max(p => p.Stop), theirs.Max(p => p.Stop) }.Min();
+        var names = new HashSet<string>(StringComparer.Ordinal) { Key(ourName), Key(theirName), LooseKey(ourName), LooseKey(theirName) };
+        var inRange = theirs.Where(p => p.Stop > from && p.Start < to).ToList();
+        double same = 0, compared = 0;
+        var count = 0;
+        foreach (var p in ours)
+        {
+            var start = p.Start > from ? p.Start : from;
+            var stop = p.Stop < to ? p.Stop : to;
+            if (stop <= start)
+            {
+                continue;
+            }
+
+            var verdict = Verdict.Unknown;
+            var longest = TimeSpan.Zero;
+            foreach (var q in inRange)
+            {
+                var overlap = (p.Stop < q.Stop ? p.Stop : q.Stop) - (p.Start > q.Start ? p.Start : q.Start);
+                if (overlap <= TimeSpan.Zero)
+                {
+                    continue;
+                }
+
+                var v = Compare(p, q, names);
+                if (v == Verdict.Same)
+                {
+                    verdict = v;
+                    break;
+                }
+
+                if (overlap > longest)
+                {
+                    longest = overlap;
+                    verdict = v;
+                }
+            }
+
+            if (verdict == Verdict.Unknown)
+            {
+                continue;
+            }
+
+            var minutes = (stop - start).TotalMinutes;
+            compared += minutes;
+            same += verdict == Verdict.Same ? minutes : 0;
+            count++;
+        }
+
+        return count >= 4 && compared >= 180 ? (int)Math.Round(100 * same / compared) : null;
+    }
+
+    private static Verdict Compare(DedupeProgramme p, DedupeProgramme q, HashSet<string> channelNames)
+    {
+        string a = Key(p.Title), b = Key(q.Title), ea = Key(p.SubTitle), eb = Key(q.SubTitle);
+        if (a.Length == 0 || b.Length == 0)
+        {
+            return Verdict.Unknown;
+        }
+
+        // One guide may give the episode where the other gives the show, or "Show: Episode" as one title.
+        if (!Alike(a, b))
+        {
+            return (ea.Length > 0 && ea == b) || (eb.Length > 0 && eb == a) ? Verdict.Same : Verdict.Different;
+        }
+
+        // An episode title that only repeats the show says nothing.
+        var episodes = ea.Length > 0 && eb.Length > 0 && ea != a && eb != b;
+        var numbers = p.Season > 0 && q.Season > 0 && p.Episode > 0 && q.Episode > 0;
+        if ((episodes && Alike(ea, eb)) || (numbers && p.Season == q.Season && p.Episode == q.Episode))
+        {
+            return Verdict.Same;
+        }
+
+        if (episodes || numbers)
+        {
+            return Verdict.Different;
+        }
+
+        // No episodes to compare: the same show starting together, unless it is just the channel's name.
+        return !channelNames.Contains(a) && !channelNames.Contains(b) && (p.Start - q.Start).Duration() <= SameStart
+            ? Verdict.Same : Verdict.Unknown;
+    }
+
+    /// <summary>The same, or one starts with the other ("Haunted: The Mill" and "Haunted"), but not "Part 1" and "Part 10".</summary>
+    private static bool Alike(string a, string b)
+    {
+        if (a == b)
+        {
+            return true;
+        }
+
+        var (small, large) = a.Length < b.Length ? (a, b) : (b, a);
+        return small.Length >= 5 && large.StartsWith(small, StringComparison.Ordinal)
+               && !(char.IsDigit(large[small.Length]) && char.IsDigit(small[^1]));
+    }
+
+    /// <summary>A title's letters and digits only, in lower case and without accents.</summary>
+    private static string Key(string? text) => string.Concat((text ?? string.Empty)
+        .Replace("&", "and", StringComparison.Ordinal).Normalize(NormalizationForm.FormD).ToLowerInvariant().Where(char.IsLetterOrDigit));
+
+    private static string LooseKey(string text) => ChannelDedupe.Compact(ChannelDedupe.Clean(text, true));
 }
 
 /// <summary>The duplicate check. One instance per plugin; thread-safe.</summary>
@@ -272,12 +439,27 @@ public sealed class ChannelDedupe
         public bool? Working { get; set; }
     }
 
+    /// <summary>A possible duplicate. Sure: the name (or guide id) is enough unless the schedules clearly differ.</summary>
+    private sealed record Candidate(Copy Copy, string By, bool Sure);
+
     /// <summary>
     /// Works out which of <paramref name="mine"/> to leave out. Reads the channels Jellyfin's Live TV has from every
     /// tuner except <paramref name="ownTunerId"/>; changes nothing anywhere.
     /// </summary>
+    /// <param name="mine">This plugin's channels.</param>
+    /// <param name="settings">The duplicate-check settings.</param>
+    /// <param name="ownTunerId">The id of this plugin's own tuner in Live TV.</param>
+    /// <param name="ownSchedule">
+    /// Gets one of this plugin's channels' real programmes for about the next day (no placeholders). Only called for
+    /// channels with a possible match. Null: names alone decide.
+    /// </param>
+    /// <param name="ct">The cancellation token.</param>
     public async Task<DedupeResult> FindSkipsAsync(
-        IReadOnlyList<DedupeChannel> mine, DedupeSettings settings, string? ownTunerId, CancellationToken ct)
+        IReadOnlyList<DedupeChannel> mine,
+        DedupeSettings settings,
+        string? ownTunerId,
+        Func<DedupeChannel, CancellationToken, Task<IReadOnlyList<DedupeProgramme>>>? ownSchedule,
+        CancellationToken ct)
     {
         var result = new DedupeResult();
         var lines = PriorityLines(settings.Priority);
@@ -297,21 +479,27 @@ public sealed class ChannelDedupe
         var higher = copies.Where(c => c.Rank < selfRank).ToList();
         var byName = higher.GroupBy(c => Clean(c.Name, settings.LooseMatching)).Where(g => g.Key.Length > 0)
             .ToDictionary(g => g.Key, g => g.ToList());
+        // The same names without spaces, so "Haunt TV" finds "HauntTV". Every word still has to be there.
+        var byCompactName = byName.GroupBy(kv => Compact(kv.Key))
+            .ToDictionary(g => g.Key, g => g.SelectMany(kv => kv.Value).ToList());
         var byGuide = higher.SelectMany(c => c.GuideIds.Select(id => (Id: CleanId(id), Copy: c)))
             .Where(x => x.Id.Length >= 3)
             .GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.Select(x => x.Copy).Distinct().ToList());
         var probes = new ConcurrentDictionary<string, Task<bool>>(StringComparer.Ordinal);
+        var compare = settings.CompareSchedules && ownSchedule != null;
+        var similarNames = compare ? higher.Select(c => (Name: new NameWords(c.Name), Copy: c)).ToList() : new();
+        var candidates = new List<(DedupeChannel Channel, List<Candidate> Matches)>();
 
         foreach (var ch in mine)
         {
             ct.ThrowIfCancellationRequested();
             var clean = Clean(ch.Name, settings.LooseMatching);
-            if (keep.Contains(clean) || keep.Contains(ch.Key.ToLowerInvariant()))
+            if (keep.Contains(Compact(clean)) || keep.Contains(ch.Key.ToLowerInvariant()))
             {
                 continue;
             }
 
-            if (skip.Contains(clean) || skip.Contains(ch.Key.ToLowerInvariant()))
+            if (skip.Contains(Compact(clean)) || skip.Contains(ch.Key.ToLowerInvariant()))
             {
                 result.Skipped.Add(new DedupeSkip
                 {
@@ -320,10 +508,10 @@ public sealed class ChannelDedupe
                 continue;
             }
 
-            var matches = new List<(Copy Copy, string By)>();
-            foreach (var c in byName.TryGetValue(clean, out var named) ? named : new List<Copy>())
+            var matches = new List<Candidate>();
+            foreach (var c in byCompactName.TryGetValue(Compact(clean), out var named) ? named : new List<Copy>())
             {
-                matches.Add((c, "name"));
+                matches.Add(new Candidate(c, "name", true));
             }
 
             if (settings.LooseMatching && clean.Contains(' ', StringComparison.Ordinal))
@@ -334,7 +522,7 @@ public sealed class ChannelDedupe
                     if (name != clean && name.Contains(' ', StringComparison.Ordinal)
                         && (name.StartsWith(clean + " ", StringComparison.Ordinal) || clean.StartsWith(name + " ", StringComparison.Ordinal)))
                     {
-                        matches.AddRange(list.Select(c => (c, "similar name")));
+                        matches.AddRange(list.Select(c => new Candidate(c, "similar name", true)));
                     }
                 }
             }
@@ -343,19 +531,66 @@ public sealed class ChannelDedupe
             {
                 if (byGuide.TryGetValue(id, out var list))
                 {
-                    matches.AddRange(list.Where(c => !matches.Any(m => ReferenceEquals(m.Copy, c))).Select(c => (c, "guide id")));
+                    matches.AddRange(list.Where(c => !matches.Any(m => ReferenceEquals(m.Copy, c))).Select(c => new Candidate(c, "guide id", true)));
                 }
             }
 
-            if (matches.Count == 0)
+            if (compare)
             {
-                continue;
+                // Similar names count only when the schedules prove it.
+                var own = new NameWords(ch.Name);
+                matches.AddRange(similarNames
+                    .Where(x => own.IsSimilarTo(x.Name) && !matches.Any(m => ReferenceEquals(m.Copy, x.Copy)))
+                    .Select(x => new Candidate(x.Copy, "similar name", false)));
+            }
+
+            if (matches.Count > 0)
+            {
+                candidates.Add((ch, matches));
+            }
+        }
+
+        var schedules = compare && candidates.Count > 0
+            ? await ReadSchedulesAsync(candidates.SelectMany(c => c.Matches).Select(m => m.Copy).Distinct().ToList(), result, ct).ConfigureAwait(false)
+            : new Dictionary<Copy, List<DedupeProgramme>>();
+
+        foreach (var (ch, matches) in candidates)
+        {
+            ct.ThrowIfCancellationRequested();
+            IReadOnlyList<DedupeProgramme> own = Array.Empty<DedupeProgramme>();
+            if (matches.Any(m => schedules.ContainsKey(m.Copy)))
+            {
+                try
+                {
+                    own = await ownSchedule!(ch, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    _logger.LogDebug(ex, "Duplicate check: no schedule for {Channel}", ch.Name);
+                }
             }
 
             DedupeSkip? decision = null;
             var broken = new List<string>();
-            foreach (var (copy, by) in matches.OrderBy(m => m.Copy.Rank).ThenBy(m => m.By == "name" ? 0 : 1))
+            var different = new List<string>();
+            foreach (var (copy, by, sure) in matches.OrderBy(m => m.Sure ? 0 : 1).ThenBy(m => m.Copy.Rank).ThenBy(m => m.By == "name" ? 0 : 1))
             {
+                int? match = schedules.TryGetValue(copy, out var theirs)
+                    ? ScheduleCompare.Percent(own, theirs, ch.Name, copy.Name, DateTimeOffset.UtcNow)
+                    : null;
+                if (sure ? match <= ScheduleCompare.ClearlyDifferent : match is null || match < ScheduleCompare.ClearlySame)
+                {
+                    // Similar names that are nothing alike in the guide aren't worth listing, unless only filler words differ.
+                    if (match != null && (sure || match >= 30 || new NameWords(ch.Name).SameButFiller(new NameWords(copy.Name))))
+                    {
+                        different.Add($"\"{copy.Name}\" on {copy.Source} has {(sure ? "the same" : "a similar")} name, but only {match}% of the schedule matches");
+                    }
+
+                    continue;
+                }
+
+                var schedule = match != null ? $"; {match}% of the schedule matches"
+                    : compare ? "; no guide to compare" : string.Empty;
                 string checkedBy;
                 bool works;
                 if (!settings.RequireWorkingCopy)
@@ -389,7 +624,7 @@ public sealed class ChannelDedupe
                         OtherName = copy.Name,
                         OtherSource = copy.Source,
                         OtherCheckedBy = checkedBy,
-                        Reason = $"\"{copy.Name}\" on {copy.Source} (matched by {by}"
+                        Reason = $"\"{copy.Name}\" on {copy.Source} (matched by {by}{schedule}"
                                  + (settings.RequireWorkingCopy ? $"; works, by {checkedBy})" : ")")
                     };
                     break;
@@ -402,14 +637,14 @@ public sealed class ChannelDedupe
             {
                 result.Skipped.Add(decision);
             }
-            else if (broken.Count > 0)
+            else if (broken.Count + different.Count > 0)
             {
-                result.Kept.Add(new DedupeKept
+                if (broken.Count > 0)
                 {
-                    Key = ch.Key,
-                    Name = ch.Name,
-                    Reason = "Kept: " + string.Join(", ", broken) + (broken.Count == 1 ? " doesn't" : " don't") + " work right now."
-                });
+                    different.Insert(0, string.Join(", ", broken) + (broken.Count == 1 ? " doesn't" : " don't") + " work right now");
+                }
+
+                result.Kept.Add(new DedupeKept { Key = ch.Key, Name = ch.Name, Reason = "Kept: " + string.Join("; ", different) + "." });
             }
         }
 
@@ -497,7 +732,199 @@ public sealed class ChannelDedupe
         return copies;
     }
 
+    // ------------------------------------------------------------------ the other copies' guides
+
+    private static readonly string[] OwnGuides = { "/BbcLiveTv/guide.xml", "/PlutoTV/guide.xml", "/PlexTV/guide.xml" };
+
+    /// <summary>
+    /// Programmes for the given channels, from the XMLTV guides in Live TV. These plugins' own guides are asked for
+    /// directly, as they answer from their saved copy; any other guide is read from the copy Jellyfin last downloaded.
+    /// </summary>
+    private async Task<Dictionary<Copy, List<DedupeProgramme>>> ReadSchedulesAsync(List<Copy> copies, DedupeResult result, CancellationToken ct)
+    {
+        var found = new Dictionary<Copy, List<DedupeProgramme>>();
+        var providers = (_config.GetConfiguration<LiveTvOptions>("livetv").ListingProviders ?? Array.Empty<ListingsProviderInfo>())
+            .Where(p => string.Equals(p.Type, "xmltv", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(p.Path));
+        foreach (var provider in providers)
+        {
+            var wanted = copies.Where(c => !found.ContainsKey(c) && (provider.EnableAllTuners
+                || (provider.EnabledTuners ?? Array.Empty<string>()).Contains(c.TunerId, StringComparer.OrdinalIgnoreCase))).ToList();
+            if (wanted.Count == 0)
+            {
+                continue;
+            }
+
+            try
+            {
+                foreach (var (copy, programmes) in await ReadProviderAsync(provider, wanted, ct).ConfigureAwait(false))
+                {
+                    found[copy] = programmes;
+                }
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested
+                                       && ex is HttpRequestException or IOException or UnauthorizedAccessException or XmlException
+                                           or UriFormatException or OperationCanceledException or InvalidOperationException)
+            {
+                _logger.LogWarning("Duplicate check: could not read the guide {Guide}: {Error}", Redact(provider.Path), ex.Message);
+                result.Notes.Add($"Could not read a guide to compare schedules: {ex.Message}");
+            }
+        }
+
+        return found;
+    }
+
+    private async Task<Dictionary<Copy, List<DedupeProgramme>>> ReadProviderAsync(ListingsProviderInfo provider, List<Copy> wanted, CancellationToken ct)
+    {
+        var saved = Path.Join(_paths.CachePath, "xmltv", provider.Id + ".xml");
+        if (OwnGuides.Any(g => provider.Path.Contains(g, StringComparison.OrdinalIgnoreCase)))
+        {
+            try
+            {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(TimeSpan.FromMinutes(2));
+                var http = _httpFactory.CreateClient();
+                using var resp = await http.GetAsync(new Uri(provider.Path), HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+                resp.EnsureSuccessStatusCode();
+                await using var live = await resp.Content.ReadAsStreamAsync(cts.Token).ConfigureAwait(false);
+                return await ReadXmltvAsync(live, wanted, cts.Token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && File.Exists(saved)
+                                       && ex is HttpRequestException or IOException or XmlException or OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "Duplicate check: using Jellyfin's saved copy of {Guide}", Redact(provider.Path));
+            }
+        }
+
+        var file = File.Exists(saved) ? saved
+            : !provider.Path.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+              && provider.Path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) && File.Exists(provider.Path) ? provider.Path : null;
+        if (file == null)
+        {
+            return new Dictionary<Copy, List<DedupeProgramme>>();
+        }
+
+        await using var stream = File.OpenRead(file);
+        return await ReadXmltvAsync(stream, wanted, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Reads the wanted channels' programmes from an XMLTV guide, one element at a time so a big guide needs little memory.</summary>
+    private static async Task<Dictionary<Copy, List<DedupeProgramme>>> ReadXmltvAsync(Stream stream, List<Copy> wanted, CancellationToken ct)
+    {
+        var byId = new Dictionary<string, List<Copy>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var copy in wanted)
+        {
+            foreach (var id in copy.GuideIds.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                (byId.TryGetValue(id, out var list) ? list : byId[id] = new List<Copy>()).Add(copy);
+            }
+        }
+
+        var found = new Dictionary<Copy, List<DedupeProgramme>>();
+        var from = DateTimeOffset.UtcNow - ScheduleCompare.Back;
+        var to = DateTimeOffset.UtcNow + ScheduleCompare.Ahead;
+        using var reader = XmlReader.Create(stream, new XmlReaderSettings { Async = true, DtdProcessing = DtdProcessing.Ignore, XmlResolver = null });
+        await reader.MoveToContentAsync().ConfigureAwait(false);
+        await reader.ReadAsync().ConfigureAwait(false);
+        while (!reader.EOF)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (reader.NodeType != XmlNodeType.Element)
+            {
+                await reader.ReadAsync().ConfigureAwait(false);
+                continue;
+            }
+
+            if (reader.Name != "programme" || !byId.TryGetValue(reader.GetAttribute("channel") ?? string.Empty, out var copies)
+                || ParseTime(reader.GetAttribute("start")) is not { } start || ParseTime(reader.GetAttribute("stop")) is not { } stop
+                || stop <= from || start >= to)
+            {
+                await reader.SkipAsync().ConfigureAwait(false);
+                continue;
+            }
+
+            var x = (XElement)await XNode.ReadFromAsync(reader, ct).ConfigureAwait(false);
+            var p = new DedupeProgramme { Start = start, Stop = stop, Title = x.Element("title")?.Value ?? string.Empty, SubTitle = x.Element("sub-title")?.Value };
+            var number = x.Elements("episode-num").FirstOrDefault(e => (string?)e.Attribute("system") == "xmltv_ns")?.Value.Split('.');
+            if (number is { Length: >= 2 }
+                && int.TryParse(number[0].Split('/')[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var season)
+                && int.TryParse(number[1].Split('/')[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var episode))
+            {
+                p.Season = season + 1;
+                p.Episode = episode + 1;
+            }
+
+            foreach (var copy in copies)
+            {
+                (found.TryGetValue(copy, out var list) ? list : found[copy] = new List<DedupeProgramme>()).Add(p);
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>An XMLTV time: "20261222034100 +0000". No offset means UTC.</summary>
+    private static DateTimeOffset? ParseTime(string? text)
+    {
+        var m = Regex.Match(text ?? string.Empty, @"^\s*(\d{12})(\d\d)?\s*([+-])?(\d\d)?:?(\d\d)?");
+        if (!m.Success || !DateTime.TryParseExact(
+                (m.Groups[1].Value + m.Groups[2].Value).PadRight(14, '0'), "yyyyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+        {
+            return null;
+        }
+
+        var offset = TimeSpan.Zero;
+        if (m.Groups[3].Success && m.Groups[4].Success)
+        {
+            offset = new TimeSpan(
+                int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture),
+                m.Groups[5].Success ? int.Parse(m.Groups[5].Value, CultureInfo.InvariantCulture) : 0,
+                0);
+            offset = m.Groups[3].Value == "-" ? -offset : offset;
+        }
+
+        return new DateTimeOffset(DateTime.SpecifyKind(local, DateTimeKind.Utc) - offset, TimeSpan.Zero);
+    }
+
     // ------------------------------------------------------------------ matching
+
+    /// <summary>A name's words, for finding channels whose names are close enough to be worth comparing schedules.</summary>
+    internal sealed class NameWords
+    {
+        /// <summary>
+        /// Words that make a different version of a channel: regions and languages. Their schedules can be nearly the same
+        /// (BBC One and BBC One Wales), so they are never matched on schedule. Neither are names that differ by a number.
+        /// </summary>
+        private static readonly HashSet<string> Versions = new(StringComparer.Ordinal)
+        {
+            "scotland", "wales", "cymru", "northern", "ireland", "ni", "north", "south", "east", "west", "midlands", "london", "yorkshire",
+            "alba", "deutsch", "deutschland", "espanol", "espana", "francais", "france", "italiano", "italia", "portuguese", "portugues",
+            "brasil", "brazil", "latino", "latina", "latin", "arabic", "english", "polski", "nederlands", "canada", "australia", "africa", "asia", "europe",
+            "one", "two", "three", "four", "five"
+        };
+
+        private readonly HashSet<string> _all;
+        private readonly HashSet<string> _main;
+        private readonly string _compact;
+
+        public NameWords(string name)
+        {
+            _all = Clean(name, false).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+            var main = Clean(name, true);
+            _main = main.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+            _compact = Compact(main);
+        }
+
+        public bool SameButFiller(NameWords other) => _compact.Length > 0 && _compact == other._compact;
+
+        /// <summary>Only filler words differ, or every main word of one name is in the other.</summary>
+        public bool IsSimilarTo(NameWords other)
+        {
+            var (small, large) = _main.Count <= other._main.Count ? (_main, other._main) : (other._main, _main);
+            var close = SameButFiller(other)
+                        || (small.Count > 0 && (small.Count > 1 || small.First().Length >= 5) && small.IsSubsetOf(large));
+            return close && !_all.Except(other._all).Concat(other._all.Except(_all)).Any(w => Versions.Contains(w) || w.Any(char.IsDigit));
+        }
+    }
 
     private static readonly string[] Suffixes = { "hd", "fhd", "uhd", "sd", "4k", "uk", "gb", "us", "usa", "england", "intl", "international" };
 
@@ -542,6 +969,9 @@ public sealed class ChannelDedupe
         return string.Join(' ', words);
     }
 
+    /// <summary>A cleaned name without its spaces, for comparing whole names.</summary>
+    public static string Compact(string cleanName) => cleanName.Replace(" ", string.Empty, StringComparison.Ordinal);
+
     /// <summary>A guide id cleaned for comparing: lower case, letters and digits only, a trailing ".uk"-style country part dropped.</summary>
     public static string CleanId(string? id)
     {
@@ -561,7 +991,7 @@ public sealed class ChannelDedupe
         var set = new HashSet<string>(StringComparer.Ordinal);
         foreach (var line in (text ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            set.Add(Clean(line, loose));
+            set.Add(Compact(Clean(line, loose)));
             set.Add(line.ToLowerInvariant());
         }
 
