@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.4.12",
+        "changelog": "- **A playback hiccup in a browser no longer leaves the server re-encoding the channel.** When playback hit an error, Jellyfin's web player asked for the video to be re-encoded in full, and that carried on until the channel was closed: about two cores of a Raspberry Pi 4. The plugin now has Jellyfin copy the video again instead, on a fresh stream.\n- If the player fails again soon after that, it really can't play the video, so Jellyfin re-encodes it as before. Lower quality settings and burnt-in subtitles still re-encode too, and other tuners aren't affected.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.4/pluto-tv_1.2.4.12.zip",
+        "checksum": "e0b4a3265dfe877e302e02af82bfde6a",
+        "timestamp": "2026-12-22T17:08:36Z"
+      },
+      {
+        "version": "1.2.4.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **A playback hiccup in a browser no longer leaves the server re-encoding the channel.** When playback hit an error, Jellyfin's web player asked for the video to be re-encoded in full, and that carried on until the channel was closed: about two cores of a Raspberry Pi 4. The plugin now has Jellyfin copy the video again instead, on a fresh stream.\n- If the player fails again soon after that, it really can't play the video, so Jellyfin re-encodes it as before. Lower quality settings and burnt-in subtitles still re-encode too, and other tuners aren't affected.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.4/pluto-tv_1.2.4.11.zip",
+        "checksum": "206172d0282b69734cf49b6b96c1664b",
+        "timestamp": "2026-12-22T17:08:36Z"
+      },
+      {
         "version": "1.2.3.12",
         "changelog": "- **Channels with the same name are always treated as duplicates again.** The last version kept both when their timetables differed, but Plex and Pluto often run the same channel to a different timetable, so many real duplicates came back.\n- **Similar names are now matched on what they show, not when.** Channels such as \"The Wicked Tuna Channel\" and \"Wicked Tuna\" count as duplicates when 70% or more of their programmes match, whatever time they are on. To keep a channel anyway, add it to the always-keep list.",
         "targetAbi": "12.0.0.0",
