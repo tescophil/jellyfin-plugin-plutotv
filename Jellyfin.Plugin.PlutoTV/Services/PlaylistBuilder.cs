@@ -73,6 +73,9 @@ public class PlaylistBuilder
             ? c.Logo!
             : $"{baseUrl}/PlutoTV/icon/{Uri.EscapeDataString(c.Key)}.png?v={IconGenerator.Version}";
 
+    /// <summary>The category that puts a programme in Jellyfin's Movies section.</summary>
+    private static readonly string FilmWord = new SectionWords().Movie;
+
     public string BuildXmltv(string baseUrl, PluginConfiguration cfg, string? region)
     {
         var tv = new XElement("tv", new XAttribute("generator-info-name", "Jellyfin Pluto TV plugin"));
@@ -129,7 +132,14 @@ public class PlaylistBuilder
                 {
                     // The channel's logo instead of a blank card. A file path, not a web address, so Jellyfin's
                     // Refresh Guide uses the saved file and downloads nothing per programme (see ChannelLogos).
-                    prog.Add(new XElement("icon", new XAttribute("src", logo)));
+                    // A film's main picture is the tall card, for Jellyfin's Movies list, and the 16:9 one is its
+                    // thumbnail ("still"), which Jellyfin uses where it shows wide cards.
+                    var tall = categories[i].Contains(FilmWord) ? ChannelLogos.TallPathFor(c) : null;
+                    prog.Add(new XElement("icon", new XAttribute("src", tall ?? logo)));
+                    if (tall != null)
+                    {
+                        prog.Add(new XElement("image", new XAttribute("type", "still"), logo));
+                    }
                 }
 
                 if (p.Season.HasValue && p.Episode.HasValue && p.Season > 0 && p.Episode > 0)
