@@ -13,6 +13,10 @@ public class PlutoProgramme
     public int? Episode { get; set; }
     public string? Icon { get; set; }
     public string? Category { get; set; }
+    public string? SubGenre { get; set; }
+
+    /// <summary>Pluto's type for what the programme belongs to: "tv", "film", "live"...</summary>
+    public string? SeriesType { get; set; }
 }
 
 public class PlutoChannel

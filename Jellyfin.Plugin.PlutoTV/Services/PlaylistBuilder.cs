@@ -3,6 +3,7 @@ using System.Text;
 using System.Xml.Linq;
 using Jellyfin.Plugin.PlutoTV.Configuration;
 using Jellyfin.Plugin.PlutoTV.Models;
+using Jellyfin.Plugin.Shared.Guide;
 
 namespace Jellyfin.Plugin.PlutoTV.Services;
 
@@ -90,8 +91,14 @@ public class PlaylistBuilder
         foreach (var v in visible)
         {
             var c = v.Channel;
-            foreach (var p in c.Programmes.OrderBy(p => p.Start))
+            var programmes = c.Programmes.OrderBy(p => p.Start).ToList();
+
+            // The group with your overrides on top; grouped by region, it says nothing about the channel.
+            var group = string.Equals(cfg.GroupBy, "region", StringComparison.OrdinalIgnoreCase) ? c.Group : v.Group;
+            var categories = ProgrammeKinds.Categorise(c.Name, group, programmes.Select(Facts).ToList());
+            for (var i = 0; i < programmes.Count; i++)
             {
+                var p = programmes[i];
                 var prog = new XElement(
                     "programme",
                     new XAttribute("start", Stamp(p.Start)),
@@ -109,9 +116,9 @@ public class PlaylistBuilder
                     prog.Add(new XElement("desc", new XAttribute("lang", "en"), Clean(p.Description)));
                 }
 
-                if (!string.IsNullOrWhiteSpace(p.Category))
+                foreach (var category in categories[i])
                 {
-                    prog.Add(new XElement("category", new XAttribute("lang", "en"), Clean(p.Category)));
+                    prog.Add(new XElement("category", new XAttribute("lang", "en"), Clean(category)));
                 }
 
                 if (cfg.GuideProgrammePictures && !string.IsNullOrEmpty(p.Icon))
@@ -143,6 +150,15 @@ public class PlaylistBuilder
         }
 
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + tv.ToString();
+    }
+
+    private static ProgrammeFacts Facts(PlutoProgramme p)
+    {
+        var isFilm = string.Equals(p.SeriesType, "film", StringComparison.OrdinalIgnoreCase);
+        var genres = new[] { p.Category, p.SubGenre }.Where(g => !string.IsNullOrWhiteSpace(g)).Select(g => g!).ToList();
+
+        // Pluto numbers films too (series 1, episode 1), but only an episode has a title of its own.
+        return new ProgrammeFacts(p.Title, genres, (p.Stop - p.Start).TotalMinutes, isFilm, !isFilm && !string.IsNullOrWhiteSpace(p.SubTitle));
     }
 
     private static string Stamp(DateTimeOffset t) =>

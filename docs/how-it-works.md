@@ -118,6 +118,11 @@ the other checks, its result is ignored.
   as a 250x250 transparent PNG. The text is drawn by the plugin from an embedded font; there is no image library.
 - **Categories.** Pluto's per-channel category field is unreliable, so the plugin uses Pluto's category lists
   instead, with your overrides on top.
+- **Jellyfin's sections.** Jellyfin fills Movies, Sports, News and For Kids by looking for words among a programme's
+  categories. `Shared/ProgrammeKinds.cs` works out the section from the channel's name and group, the programme's
+  genres, its length and Pluto's film marker, and adds `Movie`, `Sports`, `News` or `Kids` only where it belongs. The
+  plugin sets its guide entry in Live TV to look for just those words, because Jellyfin's defaults count "documentary"
+  as news. Lists you have changed yourself are left alone.
 
 ## Endpoints
 
