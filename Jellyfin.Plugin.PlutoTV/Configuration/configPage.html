@@ -561,11 +561,11 @@
                             </select>
                             <div class="fieldDescription">Channels also match when their guide ids (tvg-id, call sign) are the same.</div>
                         </div>
-                        <label class="emby-checkbox-label"><input id="DuplicateCompareSchedules" type="checkbox" is="emby-checkbox" /><span>Compare the programme schedules too (recommended)</span></label>
+                        <label class="emby-checkbox-label"><input id="DuplicateCompareSchedules" type="checkbox" is="emby-checkbox" /><span>Also match similar names when their programme schedules match</span></label>
                         <div class="fieldDescription ptv-indent">
-                            Channels with the same name are both kept when their schedules clearly differ (20% or less the same), and
-                            channels with similar names count as duplicates when their schedules clearly match (70% or more).
-                            Without guide data for both, the name decides. The match is shown in the lists above.
+                            For names like "The Wicked Tuna Channel" and "Wicked Tuna": they count as duplicates when 70% or more of
+                            their schedules match. Channels with the same name are always duplicates, whatever their schedules.
+                            To keep one anyway, add it to the always-keep list.
                         </div>
                         <div class="inputContainer">
                             <label for="DuplicateAlwaysKeep" style="display:block">Always keep (one channel name per line)</label>

@@ -17,10 +17,10 @@
 //   has to deliver real media.
 // - Channels match by cleaned-up name (case, spaces, punctuation and suffixes such as HD/UK ignored; "loose" matching also
 //   ignores filler words such as "TV" and "Channel") or by guide id (tvg-id / call sign).
-// - Names are then checked against the programme guides, when both copies have one. The same name is a duplicate unless
-//   the schedules clearly differ; a similar name ("The Wicked Tuna Channel" and "Wicked Tuna") is a duplicate only when
-//   the schedules clearly match. Without a usable guide the name decides. The other copy's guide is read from the XMLTV
-//   guides set up in Live TV, so it works for any tuner.
+// - The same name is always a duplicate: services often run the same channel to a different timetable, so a different
+//   schedule proves nothing. A similar name ("The Wicked Tuna Channel" and "Wicked Tuna") is a duplicate only when the
+//   programme schedules clearly match. The other copy's guide is read from the XMLTV guides set up in Live TV, so it
+//   works for any tuner.
 // - Always-keep and always-skip lists override the check for single channels.
 
 using System.Collections.Concurrent;
@@ -63,7 +63,7 @@ public sealed class DedupeSettings
     /// <summary>Loose matching: also ignore filler words ("TV", "Channel", "The"...) and allow one name to be the start of the other.</summary>
     public bool LooseMatching { get; set; }
 
-    /// <summary>Compare the programme guides too: see <see cref="ScheduleCompare"/>.</summary>
+    /// <summary>Also match similar names when the programme schedules match: see <see cref="ScheduleCompare"/>.</summary>
     public bool CompareSchedules { get; set; } = true;
 
     /// <summary>Channel names (or keys) never skipped, one per line.</summary>
@@ -129,7 +129,7 @@ public sealed class DedupeSkip
     public string Reason { get; set; } = string.Empty;
 }
 
-/// <summary>A channel that matched a higher-priority copy but was kept: that copy did not work, or its schedule differs.</summary>
+/// <summary>A channel that matched a higher-priority copy but was kept: that copy did not work, or only its name is similar.</summary>
 public sealed class DedupeKept
 {
     public string Key { get; set; } = string.Empty;
@@ -155,9 +155,6 @@ public sealed class DedupeResult
 /// <summary>How much of two channels' schedules is the same.</summary>
 public static class ScheduleCompare
 {
-    /// <summary>At or below this percentage, channels with the same name are different channels.</summary>
-    public const int ClearlyDifferent = 20;
-
     /// <summary>From this percentage, channels with similar names are the same channel.</summary>
     public const int ClearlySame = 70;
 
@@ -439,7 +436,7 @@ public sealed class ChannelDedupe
         public bool? Working { get; set; }
     }
 
-    /// <summary>A possible duplicate. Sure: the name (or guide id) is enough unless the schedules clearly differ.</summary>
+    /// <summary>A possible duplicate. Sure: the name (or guide id) is enough. Not sure: the schedules have to match.</summary>
     private sealed record Candidate(Copy Copy, string By, bool Sure);
 
     /// <summary>
@@ -551,46 +548,42 @@ public sealed class ChannelDedupe
         }
 
         var schedules = compare && candidates.Count > 0
-            ? await ReadSchedulesAsync(candidates.SelectMany(c => c.Matches).Select(m => m.Copy).Distinct().ToList(), result, ct).ConfigureAwait(false)
+            ? await ReadSchedulesAsync(candidates.SelectMany(c => c.Matches).Where(m => !m.Sure).Select(m => m.Copy).Distinct().ToList(), result, ct).ConfigureAwait(false)
             : new Dictionary<Copy, List<DedupeProgramme>>();
 
         foreach (var (ch, matches) in candidates)
         {
             ct.ThrowIfCancellationRequested();
-            IReadOnlyList<DedupeProgramme> own = Array.Empty<DedupeProgramme>();
-            if (matches.Any(m => schedules.ContainsKey(m.Copy)))
-            {
-                try
-                {
-                    own = await ownSchedule!(ch, ct).ConfigureAwait(false);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-                {
-                    _logger.LogDebug(ex, "Duplicate check: no schedule for {Channel}", ch.Name);
-                }
-            }
-
+            IReadOnlyList<DedupeProgramme>? own = null;
             DedupeSkip? decision = null;
             var broken = new List<string>();
             var different = new List<string>();
             foreach (var (copy, by, sure) in matches.OrderBy(m => m.Sure ? 0 : 1).ThenBy(m => m.Copy.Rank).ThenBy(m => m.By == "name" ? 0 : 1))
             {
-                int? match = schedules.TryGetValue(copy, out var theirs)
-                    ? ScheduleCompare.Percent(own, theirs, ch.Name, copy.Name, DateTimeOffset.UtcNow)
-                    : null;
-                if (sure ? match <= ScheduleCompare.ClearlyDifferent : match is null || match < ScheduleCompare.ClearlySame)
+                var schedule = string.Empty;
+                if (!sure)
                 {
-                    // Similar names that are nothing alike in the guide aren't worth listing, unless only filler words differ.
-                    if (match != null && (sure || match >= 30 || new NameWords(ch.Name).SameButFiller(new NameWords(copy.Name))))
+                    if (!schedules.TryGetValue(copy, out var theirs))
                     {
-                        different.Add($"\"{copy.Name}\" on {copy.Source} has {(sure ? "the same" : "a similar")} name, but only {match}% of the schedule matches");
+                        continue;
                     }
 
-                    continue;
+                    own ??= await OwnScheduleAsync(ch, ownSchedule!, ct).ConfigureAwait(false);
+                    var match = ScheduleCompare.Percent(own, theirs, ch.Name, copy.Name, DateTimeOffset.UtcNow);
+                    if (match is null || match < ScheduleCompare.ClearlySame)
+                    {
+                        // Names that are nothing alike in the guide aren't worth listing, unless only filler words differ.
+                        if (match != null && (match >= 30 || new NameWords(ch.Name).SameButFiller(new NameWords(copy.Name))))
+                        {
+                            different.Add($"\"{copy.Name}\" on {copy.Source} has a similar name, but only {match}% of the schedule matches");
+                        }
+
+                        continue;
+                    }
+
+                    schedule = $"; {match}% of the schedule matches";
                 }
 
-                var schedule = match != null ? $"; {match}% of the schedule matches"
-                    : compare ? "; no guide to compare" : string.Empty;
                 string checkedBy;
                 bool works;
                 if (!settings.RequireWorkingCopy)
@@ -649,6 +642,20 @@ public sealed class ChannelDedupe
         }
 
         return result;
+    }
+
+    private async Task<IReadOnlyList<DedupeProgramme>> OwnScheduleAsync(
+        DedupeChannel channel, Func<DedupeChannel, CancellationToken, Task<IReadOnlyList<DedupeProgramme>>> ownSchedule, CancellationToken ct)
+    {
+        try
+        {
+            return await ownSchedule(channel, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            _logger.LogDebug(ex, "Duplicate check: no schedule for {Channel}", channel.Name);
+            return Array.Empty<DedupeProgramme>();
+        }
     }
 
     /// <summary>Every channel of every other tuner in Jellyfin's Live TV, with its source name, rank and published check result.</summary>
