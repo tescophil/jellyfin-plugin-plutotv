@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.2.12",
+        "changelog": "- **Refresh Channels no longer stops without a word when Pluto is slow to answer.** A request that got no answer was mistaken for a cancelled refresh, so the refresh ended and nothing was logged. The plugin now waits 30 seconds, tries up to 3 times, and if Pluto still doesn't answer keeps the previous channel list and carries on. A refresh that does stop now says why in the Log tab and on the Channels tab.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.2/pluto-tv_1.2.2.12.zip",
+        "checksum": "1bdb6ee668872d6a6dec527c632a4016",
+        "timestamp": "2026-12-22T06:09:00Z"
+      },
+      {
+        "version": "1.2.2.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **Refresh Channels no longer stops without a word when Pluto is slow to answer.** A request that got no answer was mistaken for a cancelled refresh, so the refresh ended and nothing was logged. The plugin now waits 30 seconds, tries up to 3 times, and if Pluto still doesn't answer keeps the previous channel list and carries on. A refresh that does stop now says why in the Log tab and on the Channels tab.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.2/pluto-tv_1.2.2.11.zip",
+        "checksum": "427c1ada7c3f5a8804778c256c339ffa",
+        "timestamp": "2026-12-22T06:09:00Z"
+      },
+      {
         "version": "1.2.1.12",
         "changelog": "- **The settings page no longer shares its tab with the Plex TV plugin.** Both plugins remembered the selected tab, and whether **Show advanced** was on, under the same names in the browser, so changing one changed the other. Each now keeps its own.",
         "targetAbi": "12.0.0.0",
