@@ -17,20 +17,31 @@ namespace Jellyfin.Plugin.PlutoTV.Services;
 /// </para>
 /// Each logo is saved on a 16:9 card with a margin (<see cref="LogoCanvas"/>). File names come from the logo's address
 /// (or, for generated logos, the channel name) and the card's version, so a changed logo or look gets a new file and
-/// Jellyfin picks it up at its next guide refresh.
+/// Jellyfin picks it up at its next guide refresh. On Jellyfin 12 a tall card is saved next to it, for films.
 /// </summary>
 public static class ChannelLogos
 {
     private const int MaxBytes = 10 * 1024 * 1024;
+
+#if JELLYFIN_10_11
+    /// <summary>Jellyfin 10.11 reads only one picture per programme from a guide, so there is no tall card.</summary>
+    private static readonly bool[] Shapes = [false];
+#else
+    private static readonly bool[] Shapes = [false, true];
+#endif
 
     private static readonly ConcurrentDictionary<string, string> Known = new(StringComparer.Ordinal);
 
     private static string Folder => Path.Combine(Plugin.Instance!.StateFolder, "logos");
 
     /// <summary>Path of the channel's saved logo, or null when it has not been saved (yet).</summary>
-    public static string? PathFor(PlutoChannel c)
+    public static string? PathFor(PlutoChannel c) => PathFor(Stem(c, false));
+
+    /// <summary>Path of the channel's tall card for films, or null when there is none (yet).</summary>
+    public static string? TallPathFor(PlutoChannel c) => Shapes.Contains(true) ? PathFor(Stem(c, true)) : null;
+
+    private static string? PathFor(string stem)
     {
-        var stem = Stem(c);
         if (Known.TryGetValue(stem, out var path))
         {
             return path;
@@ -60,8 +71,8 @@ public static class ChannelLogos
     public static async Task SyncAsync(IReadOnlyList<PlutoChannel> channels, HttpClient http, ILogger logger, CancellationToken ct)
     {
         Directory.CreateDirectory(Folder);
-        var wanted = channels.Select(Stem).ToHashSet(StringComparer.Ordinal);
-        var missing = channels.Where(c => PathFor(c) == null).DistinctBy(Stem).ToList();
+        var wanted = channels.SelectMany(c => Shapes.Select(tall => Stem(c, tall))).ToHashSet(StringComparer.Ordinal);
+        var missing = channels.Where(c => Shapes.Any(tall => PathFor(Stem(c, tall)) == null)).DistinctBy(c => Stem(c, false)).ToList();
         var saved = 0;
 
         await Parallel.ForEachAsync(
@@ -78,20 +89,23 @@ public static class ChannelLogos
                     ext = ".png";
                 }
 
-                // On a 16:9 card with a margin, so every channel's picture looks alike (see LogoCanvas).
-                if (LogoCanvas.Render(bytes!) is { } card)
+                foreach (var tall in Shapes)
                 {
-                    bytes = card;
-                    ext = ".png";
-                }
+                    var stem = Stem(c, tall);
+                    if (PathFor(stem) != null)
+                    {
+                        continue;
+                    }
 
-                var stem = Stem(c);
-                var path = Path.Combine(Folder, stem + ext);
-                var temp = path + ".tmp";
-                await File.WriteAllBytesAsync(temp, bytes!, token).ConfigureAwait(false);
-                File.Move(temp, path, true);
-                Known[stem] = path;
-                Interlocked.Increment(ref saved);
+                    // On a card with a margin, so every channel's picture looks alike (see LogoCanvas).
+                    var card = LogoCanvas.Render(bytes!, tall);
+                    var path = Path.Combine(Folder, stem + (card == null ? ext : ".png"));
+                    var temp = path + ".tmp";
+                    await File.WriteAllBytesAsync(temp, card ?? bytes!, token).ConfigureAwait(false);
+                    File.Move(temp, path, true);
+                    Known[stem] = path;
+                    Interlocked.Increment(ref saved);
+                }
             }).ConfigureAwait(false);
 
         var removed = 0;
@@ -182,10 +196,10 @@ public static class ChannelLogos
     }
 
     /// <summary>File name without extension: from Pluto's logo address, or the name for a generated logo.</summary>
-    private static string Stem(PlutoChannel c)
+    private static string Stem(PlutoChannel c, bool tall)
     {
         var source = (c.HasLogo ? "pluto|" + c.Logo : $"gen{IconGenerator.Version}|{c.Name}") + $"|card{LogoCanvas.Version}";
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source)), 0, 10).ToLowerInvariant();
-        return hash;
+        return tall ? hash + "-tall" : hash;
     }
 }

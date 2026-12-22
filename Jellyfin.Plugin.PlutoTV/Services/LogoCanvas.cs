@@ -11,8 +11,12 @@ namespace Jellyfin.Plugin.PlutoTV.Services;
 /// Empty transparent space around the logo is trimmed first, so logos that come with their own padding end up the
 /// same size as logos that don't. Dark logos get a light background so they stay visible.
 /// </para>
+/// <para>
+/// There is also a tall 2:3 card for films, because Jellyfin's Movies list shows poster-shaped cards and cut the
+/// sides off the 16:9 one.
+/// </para>
 /// Uses SkiaSharp, which Jellyfin itself ships and loads; the plugin does not bring its own copy. If it can't be
-/// used, <see cref="Render"/> returns null and the logo is saved as it is.
+/// used, <see cref="Render(byte[], bool)"/> returns null and the logo is saved as it is.
 /// </summary>
 public static class LogoCanvas
 {
@@ -21,21 +25,28 @@ public static class LogoCanvas
 
     private const int Width = 640;
     private const int Height = 360;
+    private const int TallWidth = 400;
+    private const int TallHeight = 600;
 
     /// <summary>Largest share of the card the logo may cover, across and down.</summary>
     private const float MaxWidthShare = 0.70f;
     private const float MaxHeightShare = 0.56f;
+    private const float MaxTallWidthShare = 0.80f;
+    private const float MaxTallHeightShare = 0.50f;
     private const float CornerRadius = 10f;
 
     private static readonly SKColor DarkBackground = new(0x26, 0x26, 0x26);
     private static readonly SKColor LightBackground = new(0xE8, 0xE8, 0xE8);
 
-    /// <summary>The logo on a 16:9 card as PNG, or null when the picture can't be read or SkiaSharp isn't there.</summary>
-    public static byte[]? Render(byte[] logo)
+    /// <summary>The logo on a card as PNG, or null when the picture can't be read or SkiaSharp isn't there.</summary>
+    /// <param name="logo">The logo's picture file.</param>
+    /// <param name="tall">Whether to make the tall 2:3 card for films instead of the 16:9 one.</param>
+    /// <returns>The card, or null.</returns>
+    public static byte[]? Render(byte[] logo, bool tall = false)
     {
         try
         {
-            return RenderCore(logo);
+            return RenderCore(logo, tall);
         }
         catch (Exception)
         {
@@ -45,7 +56,7 @@ public static class LogoCanvas
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static byte[]? RenderCore(byte[] logo)
+    private static byte[]? RenderCore(byte[] logo, bool tall)
     {
         using var decoded = SKBitmap.Decode(logo);
         if (decoded == null || decoded.Width < 2 || decoded.Height < 2)
@@ -72,14 +83,16 @@ public static class LogoCanvas
             return null;
         }
 
-        using var surface = SKSurface.Create(new SKImageInfo(Width, Height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        var (cardWidth, cardHeight) = tall ? (TallWidth, TallHeight) : (Width, Height);
+        var (widthShare, heightShare) = tall ? (MaxTallWidthShare, MaxTallHeightShare) : (MaxWidthShare, MaxHeightShare);
+        using var surface = SKSurface.Create(new SKImageInfo(cardWidth, cardHeight, SKColorType.Rgba8888, SKAlphaType.Premul));
         var canvas = surface.Canvas;
         canvas.Clear(luminance < 0.22 ? LightBackground : DarkBackground);
 
-        var scale = Math.Min(Width * MaxWidthShare / bounds.Width, Height * MaxHeightShare / bounds.Height);
+        var scale = Math.Min(cardWidth * widthShare / bounds.Width, cardHeight * heightShare / bounds.Height);
         var w = bounds.Width * scale;
         var h = bounds.Height * scale;
-        var dest = SKRect.Create((Width - w) / 2f, (Height - h) / 2f, w, h);
+        var dest = SKRect.Create((cardWidth - w) / 2f, (cardHeight - h) / 2f, w, h);
 
         using var image = SKImage.FromBitmap(bitmap);
         using var paint = new SKPaint { IsAntialias = true };
