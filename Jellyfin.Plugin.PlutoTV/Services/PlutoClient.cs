@@ -229,6 +229,13 @@ public class PlutoClient
     /// </summary>
     private static readonly TimeSpan GuideChunk = TimeSpan.FromHours(12);
 
+    private const int FetchAttempts = 3;
+
+    /// <summary>How long to wait for Pluto to answer, or to send more, before trying again.</summary>
+    internal static TimeSpan AnswerTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    internal static TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(5);
+
     /// <param name="wantsGuide">
     /// Whether a channel is turned on. Programmes are only kept for those, and a region with none turned on gets its
     /// channel list from one request instead of the whole guide.
@@ -307,7 +314,7 @@ public class PlutoClient
 
                 pieces++;
             }
-            catch (Exception ex) when (ex is HttpRequestException or JsonException)
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or TimeoutException)
             {
                 _logger.LogWarning(ex, "Pluto guide for {Region} from {Start:u} failed; guide will be shorter", region.Code, start);
                 Activity.Add(ActivityKind.Warning, $"Region {region.Code}: guide from {start:HH:mm} UTC could not be fetched ({ex.Message})");
@@ -429,11 +436,20 @@ public class PlutoClient
 
     private async Task<string> GetJsonAsync(string url, PlutoSession session, RegionSpec region, CancellationToken ct)
     {
-        using var req = BuildRequest(url, session, region);
-        var http = _httpFactory.CreateClient(NamedClient.Default);
-        using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
-        resp.EnsureSuccessStatusCode();
-        return await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        wait.CancelAfter(AnswerTimeout);
+        try
+        {
+            using var req = BuildRequest(url, session, region);
+            var http = _httpFactory.CreateClient(NamedClient.Default);
+            using var resp = await http.SendAsync(req, wait.Token).ConfigureAwait(false);
+            resp.EnsureSuccessStatusCode();
+            return await resp.Content.ReadAsStringAsync(wait.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new HttpRequestException($"Pluto didn't answer within {AnswerTimeout.TotalSeconds:0} seconds", ex);
+        }
     }
 
     /// <summary>
@@ -450,6 +466,47 @@ public class PlutoClient
         Func<PlutoChannel, bool> keepProgrammes,
         CancellationToken ct)
     {
+        for (var attempt = 1; ; attempt++)
+        {
+            // Limits each wait for Pluto, not the whole download: it starts again with every channel that arrives.
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            wait.CancelAfter(AnswerTimeout);
+            string problem;
+            try
+            {
+                return await ReadLegacyChannelsOnceAsync(url, session, region, onlyIds, keepProgrammes, wait).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                problem = $"Pluto didn't answer within {AnswerTimeout.TotalSeconds:0} seconds";
+            }
+            catch (IOException ex) when (!ct.IsCancellationRequested)
+            {
+                problem = "the connection to Pluto was lost";
+                _logger.LogDebug(ex, "Pluto channel download for {Region} broke off", region.Code);
+            }
+
+            // Not an HttpRequestException: those fall back to a list without a guide, which would throw away the saved one.
+            if (attempt >= FetchAttempts)
+            {
+                throw new TimeoutException($"{problem} ({FetchAttempts} tries)");
+            }
+
+            _logger.LogWarning("Pluto channel list for {Region}: {Problem}; trying again", region.Code, problem);
+            Activity.Add(ActivityKind.Warning, $"Region {region.Code}: {problem}; trying again");
+            await Task.Delay(RetryDelay, ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<List<PlutoChannel>> ReadLegacyChannelsOnceAsync(
+        string url,
+        PlutoSession session,
+        RegionSpec region,
+        IReadOnlySet<string>? onlyIds,
+        Func<PlutoChannel, bool> keepProgrammes,
+        CancellationTokenSource wait)
+    {
+        var ct = wait.Token;
         using var req = BuildRequest(url, session, region);
         var http = _httpFactory.CreateClient(NamedClient.Default);
         using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
@@ -460,6 +517,7 @@ public class PlutoClient
         var seen = new HashSet<string>(StringComparer.Ordinal);
         await foreach (var c in JsonSerializer.DeserializeAsyncEnumerable<JsonElement>(stream, cancellationToken: ct).ConfigureAwait(false))
         {
+            wait.CancelAfter(AnswerTimeout);
             if (c.ValueKind != JsonValueKind.Object)
             {
                 continue;
