@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.5.12",
+        "changelog": "- **The CPU figures now show what is happening now.** When the page was first opened they could show an average since the server or the stream had started, so a busy server could look idle. They now cover about the last 10 seconds, and say \"measuring\" for a few seconds until there is a real figure.\n- **A stream's CPU now includes Jellyfin's part.** When Jellyfin re-encoded or repackaged a channel for a player, that was counted under \"Rest of system\". It now counts towards the channel, split into *feed* (the plugin fetching the channel) and *playback* (Jellyfin sending it to the player).",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.5/pluto-tv_1.2.5.12.zip",
+        "checksum": "bed496592f0af225f00ab19920ee7b35",
+        "timestamp": "2026-12-22T18:04:24Z"
+      },
+      {
+        "version": "1.2.5.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **The CPU figures now show what is happening now.** When the page was first opened they could show an average since the server or the stream had started, so a busy server could look idle. They now cover about the last 10 seconds, and say \"measuring\" for a few seconds until there is a real figure.\n- **A stream's CPU now includes Jellyfin's part.** When Jellyfin re-encoded or repackaged a channel for a player, that was counted under \"Rest of system\". It now counts towards the channel, split into *feed* (the plugin fetching the channel) and *playback* (Jellyfin sending it to the player).",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.5/pluto-tv_1.2.5.11.zip",
+        "checksum": "07a34ccac29584022ef27402e1309c45",
+        "timestamp": "2026-12-22T18:04:24Z"
+      },
+      {
         "version": "1.2.4.12",
         "changelog": "- **A playback hiccup in a browser no longer leaves the server re-encoding the channel.** When playback hit an error, Jellyfin's web player asked for the video to be re-encoded in full, and that carried on until the channel was closed: about two cores of a Raspberry Pi 4. The plugin now has Jellyfin copy the video again instead, on a fresh stream.\n- If the player fails again soon after that, it really can't play the video, so Jellyfin re-encodes it as before. Lower quality settings and burnt-in subtitles still re-encode too, and other tuners aren't affected.",
         "targetAbi": "12.0.0.0",
