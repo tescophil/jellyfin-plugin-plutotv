@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.3.12",
+        "changelog": "- **Channels with the same name are always treated as duplicates again.** The last version kept both when their timetables differed, but Plex and Pluto often run the same channel to a different timetable, so many real duplicates came back.\n- **Similar names are now matched on what they show, not when.** Channels such as \"The Wicked Tuna Channel\" and \"Wicked Tuna\" count as duplicates when 70% or more of their programmes match, whatever time they are on. To keep a channel anyway, add it to the always-keep list.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.3/pluto-tv_1.2.3.12.zip",
+        "checksum": "20dc08432793208ad5cd779c3ba29178",
+        "timestamp": "2026-12-22T06:37:38Z"
+      },
+      {
+        "version": "1.2.3.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **Channels with the same name are always treated as duplicates again.** The last version kept both when their timetables differed, but Plex and Pluto often run the same channel to a different timetable, so many real duplicates came back.\n- **Similar names are now matched on what they show, not when.** Channels such as \"The Wicked Tuna Channel\" and \"Wicked Tuna\" count as duplicates when 70% or more of their programmes match, whatever time they are on. To keep a channel anyway, add it to the always-keep list.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.3/pluto-tv_1.2.3.11.zip",
+        "checksum": "8d9f13dac7967c1eeefaf50858875a67",
+        "timestamp": "2026-12-22T06:37:38Z"
+      },
+      {
         "version": "1.2.2.12",
         "changelog": "- **Refresh Channels no longer stops without a word when Pluto is slow to answer.** A request that got no answer was mistaken for a cancelled refresh, so the refresh ended and nothing was logged. The plugin now waits 30 seconds, tries up to 3 times, and if Pluto still doesn't answer keeps the previous channel list and carries on. A refresh that does stop now says why in the Log tab and on the Channels tab.",
         "targetAbi": "12.0.0.0",
