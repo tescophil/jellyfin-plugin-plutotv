@@ -162,3 +162,13 @@ Jellyfin.Plugin.PlutoTV/
   Services/IconGenerator.cs           generated logos (font in Services/font.bin)
   Configuration/                      settings class and the settings page (configPage.html)
 ```
+
+## When a browser retries a channel
+
+Browsers can't play MPEG-TS directly, so Jellyfin repackages the channel as HLS with the video copied, which costs very
+little. After any playback error, Jellyfin's web player opens the stream again with video copying turned off, and
+Jellyfin then re-encodes the video until the channel is closed.
+
+For Pluto channels only, the plugin has the first retry copied again. If the player then fails within a minute, it
+can't play the copy, and Jellyfin re-encodes as usual; if it played for longer, it is copied again. Each decision is in
+the plugin's log. The code is in `Shared/CopyOnRetry.cs`.
