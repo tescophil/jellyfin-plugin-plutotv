@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.1.12",
+        "changelog": "- **The settings page no longer shares its tab with the Plex TV plugin.** Both plugins remembered the selected tab, and whether **Show advanced** was on, under the same names in the browser, so changing one changed the other. Each now keeps its own.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.1/pluto-tv_1.2.1.12.zip",
+        "checksum": "f194347750ed04d3124b841c910deb3e",
+        "timestamp": "2026-12-22T05:53:18Z"
+      },
+      {
+        "version": "1.2.1.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **The settings page no longer shares its tab with the Plex TV plugin.** Both plugins remembered the selected tab, and whether **Show advanced** was on, under the same names in the browser, so changing one changed the other. Each now keeps its own.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.1/pluto-tv_1.2.1.11.zip",
+        "checksum": "ff9fc6b6c78c5eb6781743b7888cc46d",
+        "timestamp": "2026-12-22T05:53:18Z"
+      },
+      {
         "version": "1.2.0.12",
         "changelog": "- **The duplicate check now compares programme schedules as well as names**, in all three plugins (BBC, Pluto TV and Plex TV), so it works the same whichever order you put them in. Channels with the same name are both kept when 20% or less of their schedule matches. Channels with similar names, such as \"The Wicked Tuna Channel\" and \"Wicked Tuna\", count as duplicates when 70% or more matches. If either channel has no guide, the name decides as before. Regional and other-language versions, such as BBC One Wales, are never matched on schedule.\n- The Duplicates tab shows how much of the schedule matched for each channel left out or kept. **Compare the programme schedules too** turns the comparison off.\n- The check now ignores spaces in names, so \"HauntTV\" and \"Haunt TV\" match.",
         "targetAbi": "12.0.0.0",
