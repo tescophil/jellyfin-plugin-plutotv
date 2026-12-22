@@ -587,7 +587,9 @@ public class PlutoClient
             Season = IntOf(ep, "season"),
             Episode = IntOf(ep, "number"),
             Icon = Nested(ep, "poster", "path") ?? Nested(ep, "thumbnail", "path"),
-            Category = Str(ep, "genre") ?? fallbackCategory
+            Category = Str(ep, "genre") ?? fallbackCategory,
+            SubGenre = Str(ep, "subGenre"),
+            SeriesType = Nested(ep, "series", "type")
         };
     }
 

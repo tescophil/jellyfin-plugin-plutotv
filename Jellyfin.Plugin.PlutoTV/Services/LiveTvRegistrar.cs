@@ -1,4 +1,5 @@
 using Jellyfin.Plugin.PlutoTV.Configuration;
+using Jellyfin.Plugin.Shared.Guide;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Configuration;
@@ -148,6 +149,8 @@ public class LiveTvRegistrar
             changed = true;
         }
 
+        changed |= UseOwnWords(listing);
+
         if (changed)
         {
             options.TunerHosts = allTuners.ToArray();
@@ -160,6 +163,33 @@ public class LiveTvRegistrar
             cfg.RegisteredTunerId = tuner.Id;
             cfg.RegisteredListingId = listing.Id;
             Plugin.Instance!.SaveConfiguration();
+        }
+    }
+
+    /// <summary>
+    /// Has Jellyfin look only for the words ProgrammeKinds writes. Its own lists count "documentary" as news and "family"
+    /// as for children. A list that somebody has changed is left alone.
+    /// </summary>
+    private static bool UseOwnWords(ListingsProviderInfo listing)
+    {
+        var defaults = new ListingsProviderInfo();
+        var words = new SectionWords();
+        var changed = false;
+        listing.NewsCategories = Pick(listing.NewsCategories, defaults.NewsCategories, words.News);
+        listing.SportsCategories = Pick(listing.SportsCategories, defaults.SportsCategories, words.Sports);
+        listing.KidsCategories = Pick(listing.KidsCategories, defaults.KidsCategories, words.Kids);
+        listing.MovieCategories = Pick(listing.MovieCategories, defaults.MovieCategories, words.Movie);
+        return changed;
+
+        string[] Pick(string[]? current, string[] standard, string word)
+        {
+            if (current is { Length: > 0 } && !current.SequenceEqual(standard, StringComparer.OrdinalIgnoreCase))
+            {
+                return current;
+            }
+
+            changed |= current is not { Length: 1 } || current[0] != word;
+            return new[] { word };
         }
     }
 
