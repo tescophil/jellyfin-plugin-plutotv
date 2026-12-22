@@ -750,7 +750,7 @@
                 page.classList.toggle('ptv-show-adv', on);
                 setTimeout(sizeActivity, 0);
                 el('advLabel').textContent = on ? 'Hide advanced' : 'Show advanced';
-                try { localStorage.setItem('ptvAdvanced', on ? '1' : '0'); } catch (e) { }
+                try { localStorage.setItem('plutoTvAdvanced', on ? '1' : '0'); } catch (e) { }
                 var active = page.querySelector('.ptv-tab.active');
                 if (!on && active && active.classList.contains('ptv-adv')) { showTab('status'); }
             }
@@ -840,7 +840,7 @@
             function showTab(name) {
                 [].forEach.call(page.querySelectorAll('.ptv-tab'), function (t) { t.classList.toggle('active', t.getAttribute('data-tab') === name); });
                 [].forEach.call(page.querySelectorAll('.ptv-panel'), function (p) { p.classList.toggle('active', p.getAttribute('data-panel') === name); });
-                try { sessionStorage.setItem('ptvTab', name); } catch (e) { }
+                try { sessionStorage.setItem('plutoTvTab', name); } catch (e) { }
                 if (name === 'log') { startActivity(); } else { stopActivity(); }
             }
             [].forEach.call(page.querySelectorAll('.ptv-tab'), function (t) {
@@ -1550,7 +1550,7 @@
                     page.querySelector('#runningVersion').textContent = me && me.Version ? ' \u00b7 version ' + me.Version : '';
                 }, function () { });
                 var tab = 'status', adv = false;
-                try { tab = sessionStorage.getItem('ptvTab') || 'status'; adv = localStorage.getItem('ptvAdvanced') === '1'; } catch (e) { }
+                try { tab = sessionStorage.getItem('plutoTvTab') || 'status'; adv = (localStorage.getItem('plutoTvAdvanced') || localStorage.getItem('ptvAdvanced')) === '1'; } catch (e) { }
                 setAdvanced(adv);
                 if (!adv && ['dupes', 'lineup', 'health', 'livetv', 'sources'].indexOf(tab) >= 0) { tab = 'status'; }
                 showTab(tab);
