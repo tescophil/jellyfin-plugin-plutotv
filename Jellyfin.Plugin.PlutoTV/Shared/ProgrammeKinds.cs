@@ -36,6 +36,9 @@ public static class ProgrammeKinds
     /// <summary>The shortest film on a channel that isn't a film channel.</summary>
     private const double ShortestFilmElsewhere = 70;
 
+    /// <summary>No film's slot is longer than this, adverts included. Longer ones are placeholders that run for a day or more.</summary>
+    private const double LongestFilm = 300;
+
     private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
     private static readonly Regex Sport = new(
@@ -59,6 +62,12 @@ public static class ProgrammeKinds
         Options);
 
     private static readonly Regex NeverFilm = new(@"\b(stand-?up|concerts?|podcasts?|sports? (event|non-event|talk))\b", Options);
+
+    /// <summary>A channel that runs one show or one maker's videos all day, such as "Mythical 24/7".</summary>
+    private static readonly Regex NonStop = new(@"\b24\s?/\s?7\b", Options);
+
+    /// <summary>Titles of clips strung together, which sources call films.</summary>
+    private static readonly Regex Clips = new(@"\b(compilations?|throwbacks?)\b", Options);
 
     private static readonly Regex GrownUp = new(
         @"\b(reality|crime|horror|thrillers?|war|talk|adult|mature|true crime|docu\w*|politics|pawn|auctions?)\b", Options);
@@ -121,7 +130,7 @@ public static class ProgrammeKinds
 
             bool IsFilm(ProgrammeFacts f)
             {
-                if (f.IsEpisode || f.Minutes < ShortestFilm || NamedAfter(f.Title, channel) || f.Genres.Any(NeverFilm.IsMatch))
+                if (f.IsEpisode || f.Minutes < ShortestFilm || f.Minutes > LongestFilm || NamedAfter(f.Title, channel) || f.Genres.Any(NeverFilm.IsMatch))
                 {
                     return false;
                 }
@@ -142,7 +151,7 @@ public static class ProgrammeKinds
                     return true;
                 }
 
-                if (doubtful || f.Minutes < ShortestFilmElsewhere)
+                if (doubtful || f.Minutes < ShortestFilmElsewhere || NonStop.IsMatch(channel) || Clips.IsMatch(f.Title))
                 {
                     return false;
                 }
