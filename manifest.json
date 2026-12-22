@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.7.12",
+        "changelog": "- **Channel logos fit in the Movies list (Jellyfin 12).** Jellyfin shows films there on tall, poster-shaped cards and cut the sides off the wide logo card. Films now get a tall card as well, and the wide one is still used where Jellyfin shows wide cards. Nothing changes for other programmes, or on Jellyfin 10.11, which reads only one picture per programme.\n- **When you'll see it:** after the plugin's next channel refresh and then Jellyfin's next Refresh Guide.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.7/pluto-tv_1.2.7.12.zip",
+        "checksum": "b6987b08c7edece0fa01f68e952b776e",
+        "timestamp": "2026-12-22T22:27:43Z"
+      },
+      {
+        "version": "1.2.7.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **Channel logos fit in the Movies list (Jellyfin 12).** Jellyfin shows films there on tall, poster-shaped cards and cut the sides off the wide logo card. Films now get a tall card as well, and the wide one is still used where Jellyfin shows wide cards. Nothing changes for other programmes, or on Jellyfin 10.11, which reads only one picture per programme.\n- **When you'll see it:** after the plugin's next channel refresh and then Jellyfin's next Refresh Guide.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.7/pluto-tv_1.2.7.11.zip",
+        "checksum": "f260adde2ce6794eec8b8ca6bea72a0c",
+        "timestamp": "2026-12-22T22:27:43Z"
+      },
+      {
         "version": "1.2.6.12",
         "changelog": "- **Programmes land in the right section of Live TV.** Jellyfin's Movies, Sports, News and For Kids rows now come from what a programme really is, worked out from its channel, genres, length and episode details.\n- **Films on Pluto TV now show under Movies.** The plugin reads Pluto's own film marker, which it used to ignore.\n- **Documentaries are no longer News, or adult shows For Kids.** Jellyfin's own word lists count \"documentary\" as news and \"family\" as for children. The plugin now sets its guide to use exact words instead, unless you have changed those lists yourself.\n- **Manual group overrides count too.** Putting a channel in Sports, News, Kids or Movies with an override also steers where its programmes go.",
         "targetAbi": "12.0.0.0",
