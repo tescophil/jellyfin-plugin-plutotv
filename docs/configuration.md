@@ -84,7 +84,7 @@ Changes apply at the next Refresh Channels.
 | Sequential channel numbers | Numbers the channels sent to Jellyfin 1, 2, 3 and so on, in alphabetical order. Numbers move when channels are added or hidden. |
 | Offset | Added to every number from the scheme (not to numbers set by hand), for example 1000 to put Pluto TV after another tuner's channels. Default 0. |
 | Group channels by | Category (Movies, Sports, Kids...) or region. |
-| Use Pluto's own category lists | Replaces the per-channel category with Pluto's category lists. Recommended. |
+| Use Pluto's category lists instead of each channel's own category | Replaces the per-channel category with Pluto's category lists. Recommended. |
 | Manual group overrides | One `regex => Group name` per line. The regex is matched against the channel name; the first match wins. Example: `(?i)^(Mayday\|Wildest) => Documentaries`. |
 | Exclude groups / Exclude channels | Regexes. Matching channels are not ticked by default (you can still tick them by hand). |
 

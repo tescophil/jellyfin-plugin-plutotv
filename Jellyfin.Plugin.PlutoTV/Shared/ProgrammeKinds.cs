@@ -47,6 +47,12 @@ public static class ProgrammeKinds
 
     private static readonly Regex News = new(@"\b(news|newsmagazine|weather|current affairs|politics|euronews|bloomberg|cnn|msnbc|cnbc|al jazeera)\b", Options);
 
+    /// <summary>A catch-all genre that sources also give to talk shows, such as Dr. Phil.</summary>
+    private static readonly Regex NewsAndInformation = new(@"\bnews\s*(&|\+|/|and)\s*information\b", Options);
+
+    /// <summary>Channels and groups whose programmes aren't news, whatever their genres say.</summary>
+    private static readonly Regex Daytime = new(@"\b(daytime|talk shows?|game shows?|reality)\b", Options);
+
     private static readonly Regex Kids = new(@"\b(kids?|child|children|childrens|children[’']s|toddlers?|pre-?school|cbbc|cbeebies|nick jr)\b", Options);
 
     private static readonly Regex Films = new(@"\b(movies?|films?|cinema)\b", Options);
@@ -108,7 +114,8 @@ public static class ProgrammeKinds
             var isFilm = IsFilm(p);
             var isSport = !isFilm && !films && (sports || (!story && p.Genres.Any(Sport.IsMatch)));
             var isNews = !isFilm && !isSport && !films
-                         && (news || (!story && p.Genres.Any(News.IsMatch) && !p.Genres.Any(Documentary.IsMatch)));
+                         && (news || (!story && p.Genres.Any(News.IsMatch) && !p.Genres.Any(Documentary.IsMatch)
+                                      && !p.Genres.Any(NewsAndInformation.IsMatch) && !Daytime.IsMatch(about)));
 
             // A children's genre on a reality or crime channel is the source's mistake.
             var isKids = kids || (p.Genres.Any(Kids.IsMatch) && !p.Genres.Append(about).Any(GrownUp.IsMatch));
