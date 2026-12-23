@@ -9,6 +9,11 @@
 //   found from its name.
 // - The other copies of a channel are read from the channels Jellyfin's Live TV already has from the other tuners
 //   (any tuner type: M3U, HDHomeRun...). The plugin never changes those tuners or their channels.
+// - Plugins with this check share all their channels, also the ones they left out as duplicates (see Publish), and those
+//   are read instead of Jellyfin's list. Jellyfin's list only has what was left after the last check, so after a change of
+//   priority the channels the other plugin is about to bring back would be missing from it and end up listed twice.
+// - Two plugins that each put the other one higher would both leave a channel out. Each shares its priority list, and
+//   when the lists disagree like that neither gives way: listed twice, with a note, rather than lost.
 // - A plugin only leaves a channel out of its own playlist and guide when a HIGHER-priority source has a WORKING copy
 //   of it. Lower-priority sources never make a plugin skip anything, so the plugins can't skip each other's copies.
 // - "Working" comes from the other plugin's own stream checks when it publishes them (see Publish: a small JSON file
@@ -89,6 +94,12 @@ public sealed class DedupeChannel
 
     /// <summary>Whether the plugin currently sends the channel to Jellyfin (for the published file only).</summary>
     public bool Published { get; set; } = true;
+
+    /// <summary>
+    /// Whether it is only missing from Jellyfin because the last duplicate check left it out (for the published file
+    /// only): it comes back by itself when the priority changes. False for a channel hidden or always skipped.
+    /// </summary>
+    public bool LeftOut { get; set; }
 }
 
 /// <summary>One programme of a channel's guide, as the schedule comparison sees it.</summary>
@@ -117,6 +128,9 @@ public sealed class DedupeSkip
 
     /// <summary>"name", "guide id", "always-skip list".</summary>
     public string MatchedBy { get; set; } = string.Empty;
+
+    /// <summary>What <see cref="MatchedBy"/> says for a channel on the always-skip list.</summary>
+    internal const string AlwaysSkipList = "always-skip list";
 
     public string? OtherName { get; set; }
 
@@ -294,6 +308,7 @@ public sealed class ChannelDedupe
     private static readonly TimeSpan BoardFreshFor = TimeSpan.FromDays(3);
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
+    private readonly object _boardLock = new();
     private readonly string _selfName;
     private readonly IConfigurationManager _config;
     private readonly IApplicationPaths _paths;
@@ -328,6 +343,12 @@ public sealed class ChannelDedupe
 
         public DateTimeOffset Updated { get; set; }
 
+        /// <summary>The plugin's priority list. Null: a version that doesn't share it, nor what it left out.</summary>
+        public string? Priority { get; set; }
+
+        /// <summary>Whether the plugin's duplicate check is on.</summary>
+        public bool CheckOn { get; set; } = true;
+
         public List<DedupeChannel> Channels { get; set; } = new();
     }
 
@@ -336,16 +357,74 @@ public sealed class ChannelDedupe
     private static string FileNameOf(string source) =>
         Regex.Replace(source.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-') + ".json";
 
+    /// <summary>Marks the channels a check left out, ready for <see cref="Publish"/>.</summary>
+    public static void Mark(IEnumerable<DedupeChannel> channels, IEnumerable<DedupeSkip> skipped)
+    {
+        var byKey = skipped.GroupBy(s => s.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        foreach (var channel in channels)
+        {
+            if (byKey.TryGetValue(channel.Key, out var skip))
+            {
+                channel.LeftOut = channel.Published && skip.MatchedBy != DedupeSkip.AlwaysSkipList;
+                channel.Published = false;
+            }
+        }
+    }
+
     /// <summary>
-    /// Publishes this plugin's channels and their check results for the other plugins' duplicate checks. Call it after
-    /// each run of the plugin's stream checks.
+    /// Publishes this plugin's channels, their check results and its priority list for the other plugins' duplicate
+    /// checks. Call it after each check, with the channels it left out marked (see <see cref="Mark"/>).
     /// </summary>
-    public void Publish(IEnumerable<DedupeChannel> channels, string? ownTunerId)
+    public void Publish(IEnumerable<DedupeChannel> channels, string? ownTunerId, DedupeSettings settings)
+    {
+        lock (_boardLock)
+        {
+            WriteBoard(new Board
+            {
+                Source = _selfName,
+                TunerId = ownTunerId,
+                Updated = DateTimeOffset.UtcNow,
+                Priority = string.Join('\n', PriorityLines(settings.Priority)),
+                CheckOn = settings.Enabled,
+                Channels = channels.ToList()
+            });
+        }
+    }
+
+    /// <summary>
+    /// Shares changed settings straight away, without a check, so the other plugins know which channels this one is
+    /// about to bring back or leave out. Call it when the plugin's settings are saved.
+    /// </summary>
+    public void PublishSettings(DedupeSettings settings)
+    {
+        lock (_boardLock)
+        {
+            try
+            {
+                var path = Path.Combine(BoardDir, FileNameOf(_selfName));
+                var priority = string.Join('\n', PriorityLines(settings.Priority));
+                var board = File.Exists(path) ? JsonSerializer.Deserialize<Board>(File.ReadAllText(path)) : null;
+
+                // A file without a priority was written by an older version, which didn't say what it left out.
+                if (board?.Priority != null && (board.Priority != priority || board.CheckOn != settings.Enabled))
+                {
+                    board.Priority = priority;
+                    board.CheckOn = settings.Enabled;
+                    WriteBoard(board);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "Could not share the duplicate check's settings");
+            }
+        }
+    }
+
+    private void WriteBoard(Board board)
     {
         try
         {
             Directory.CreateDirectory(BoardDir);
-            var board = new Board { Source = _selfName, TunerId = ownTunerId, Updated = DateTimeOffset.UtcNow, Channels = channels.ToList() };
             var path = Path.Combine(BoardDir, FileNameOf(_selfName));
             var tmp = path + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(board, Json));
@@ -497,7 +576,7 @@ public sealed class ChannelDedupe
             {
                 result.Skipped.Add(new DedupeSkip
                 {
-                    Key = ch.Key, Name = ch.Name, MatchedBy = "always-skip list", Reason = "On the always-skip list."
+                    Key = ch.Key, Name = ch.Name, MatchedBy = DedupeSkip.AlwaysSkipList, Reason = "On the always-skip list."
                 });
                 continue;
             }
@@ -655,7 +734,10 @@ public sealed class ChannelDedupe
         }
     }
 
-    /// <summary>Every channel of every other tuner in Jellyfin's Live TV, with its source name, rank and published check result.</summary>
+    /// <summary>
+    /// Every channel of every other tuner in Jellyfin's Live TV, with its source name, rank and published check result.
+    /// For a plugin that shares its channels, the ones it has, including those it left out as duplicates.
+    /// </summary>
     private async Task<List<Copy>> ReadOtherCopiesAsync(List<string> lines, string? ownTunerId, DedupeResult result, CancellationToken ct)
     {
         var options = _config.GetConfiguration<LiveTvOptions>("livetv");
@@ -690,51 +772,61 @@ public sealed class ChannelDedupe
         }
 
         var boards = ReadBoards();
-        foreach (var ci in channels)
+        var self = (options.TunerHosts ?? Array.Empty<TunerHostInfo>())
+            .FirstOrDefault(t => string.Equals(t.Id, ownTunerId, StringComparison.OrdinalIgnoreCase));
+        var selfDescription = _selfName + " " + self?.FriendlyName + " " + self?.Url;
+        var selfRank = Rank(lines, _selfName);
+        var listed = channels.Where(c => !string.IsNullOrEmpty(c.TunerHostId)).ToLookup(c => c.TunerHostId, StringComparer.OrdinalIgnoreCase);
+        foreach (var tuner in tuners.Values)
         {
-            if (string.IsNullOrEmpty(ci.TunerHostId) || !tuners.TryGetValue(ci.TunerHostId, out var tuner))
+            var source = string.IsNullOrWhiteSpace(tuner.FriendlyName) ? tuner.Type + " tuner" : tuner.FriendlyName;
+            var description = source + " " + tuner.Url;
+            var rank = Rank(lines, description);
+            Copy CopyOf(string? name, List<string> ids, string? url, bool? working) => new()
             {
+                Source = source, TunerId = tuner.Id, Rank = rank, Name = name ?? string.Empty, GuideIds = ids, StreamUrl = url, Working = working
+            };
+
+            // What that plugin says about its own channels, when it says anything for this tuner.
+            var board = boards.FirstOrDefault(b => string.Equals(b.TunerId, tuner.Id, StringComparison.OrdinalIgnoreCase))
+                        ?? boards.FirstOrDefault(b => b.TunerId == null && description.Contains(b.Source, StringComparison.OrdinalIgnoreCase));
+            var inJellyfin = listed[tuner.Id ?? string.Empty].ToList();
+            if (board?.Priority == null)
+            {
+                foreach (var ci in inJellyfin)
+                {
+                    var ids = IdsOf(ci);
+                    var name = Clean(ci.Name, false);
+                    var entry = board?.Channels.FirstOrDefault(c => Clean(c.Name, false) == name)
+                                ?? board?.Channels.FirstOrDefault(c => c.GuideIds.Select(CleanId).Intersect(ids.Select(CleanId)).Any(i => i.Length >= 3));
+                    copies.Add(CopyOf(ci.Name, ids, ci.Path, entry?.Working));
+                }
+
                 continue;
             }
 
-            var source = string.IsNullOrWhiteSpace(tuner.FriendlyName) ? tuner.Type + " tuner" : tuner.FriendlyName;
-            var ids = new List<string>();
-            if (!string.IsNullOrWhiteSpace(ci.TunerChannelId))
+            // Its own list says we go first while ours says it does: if both gave way the channel would be on neither.
+            var theirLines = PriorityLines(board.Priority);
+            if (rank < selfRank && board.CheckOn && Rank(theirLines, selfDescription) < Rank(theirLines, board.Source))
             {
-                ids.Add(ci.TunerChannelId);
+                result.Notes.Add($"{source} puts {_selfName} above itself in its own priority list, so nothing is left out for it. Set the same order in both plugins");
+                continue;
             }
 
-            if (!string.IsNullOrWhiteSpace(ci.CallSign))
+            var byId = inJellyfin.SelectMany(c => IdsOf(c).Select(id => (Id: id, Channel: c)))
+                .GroupBy(x => x.Id, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Channel, StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in board.Channels.Where(c => c.Published || c.LeftOut))
             {
-                ids.Add(ci.CallSign);
+                var ci = entry.GuideIds.Select(id => byId.GetValueOrDefault(id)).FirstOrDefault(c => c != null);
+                copies.Add(CopyOf(entry.Name, ci == null ? entry.GuideIds : IdsOf(ci), ci?.Path, entry.Working));
             }
-
-            var copy = new Copy
-            {
-                Source = source,
-                TunerId = tuner.Id,
-                Rank = Rank(lines, source + " " + tuner.Url),
-                Name = ci.Name ?? string.Empty,
-                GuideIds = ids,
-                StreamUrl = ci.Path
-            };
-
-            // That plugin's own verdict, when it publishes one for this tuner.
-            var board = boards.FirstOrDefault(b => string.Equals(b.TunerId, tuner.Id, StringComparison.OrdinalIgnoreCase))
-                        ?? boards.FirstOrDefault(b => b.TunerId == null && (source + " " + tuner.Url).Contains(b.Source, StringComparison.OrdinalIgnoreCase));
-            if (board != null)
-            {
-                var name = Clean(copy.Name, false);
-                var entry = board.Channels.FirstOrDefault(c => Clean(c.Name, false) == name)
-                            ?? board.Channels.FirstOrDefault(c => c.GuideIds.Select(CleanId).Intersect(ids.Select(CleanId)).Any(i => i.Length >= 3));
-                copy.Working = entry?.Working;
-            }
-
-            copies.Add(copy);
         }
 
         return copies;
     }
+
+    private static List<string> IdsOf(ChannelInfo channel) =>
+        new[] { channel.TunerChannelId, channel.CallSign }.Where(id => !string.IsNullOrWhiteSpace(id)).ToList();
 
     // ------------------------------------------------------------------ the other copies' guides
 

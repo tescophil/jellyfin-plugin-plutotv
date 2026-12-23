@@ -11,12 +11,14 @@ public class LiveTvStartup : IHostedService
 {
     private readonly LiveTvRegistrar _registrar;
     private readonly ITaskManager _taskManager;
+    private readonly PlutoService _service;
     private Dictionary<string, string>? _lineup;
 
-    public LiveTvStartup(LiveTvRegistrar registrar, ITaskManager taskManager)
+    public LiveTvStartup(LiveTvRegistrar registrar, ITaskManager taskManager, PlutoService service)
     {
         _registrar = registrar;
         _taskManager = taskManager;
+        _service = service;
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -51,6 +53,7 @@ public class LiveTvStartup : IHostedService
         // reaches Jellyfin with its next guide refresh (no refresh is started here).
         if (e is Configuration.PluginConfiguration cfg)
         {
+            _service.ShareDuplicateSettings(cfg);
             var lineup = PendingChanges.LineupSettings(cfg);
             var changes = _lineup == null ? new List<string>() : PendingChanges.Describe(_lineup, lineup);
             _lineup = lineup;

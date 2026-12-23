@@ -25,6 +25,7 @@ public class PlutoService
     private readonly IHttpClientFactory _httpFactory;
     private readonly ILogger<PlutoService> _logger;
     private readonly SemaphoreSlim _run = new(1, 1);
+    private int _rechecking;
 
     public PlutoService(
         PlutoClient client,
@@ -208,7 +209,7 @@ public class PlutoService
             }
 
             Phase = "Looking for channels other tuners already have";
-            await RunDuplicateCheckAsync(included, cfg, run, ct).ConfigureAwait(false);
+            await RunDuplicateCheckAsync(included, cfg, run, false, ct).ConfigureAwait(false);
 
             run.Finished = DateTimeOffset.UtcNow;
             _store.SetRun(run);
@@ -248,6 +249,61 @@ public class PlutoService
         }
     }
 
+    /// <summary>
+    /// Runs only the duplicate check, for Jellyfin's request for the channel list, so changes in the other plugins since
+    /// the last refresh count. When it takes longer than a moment it carries on in the background and Jellyfin gets the
+    /// last result. Does nothing during a refresh, which ends with a check of its own.
+    /// </summary>
+    public async Task RecheckDuplicatesAsync(CancellationToken ct)
+    {
+        // Reading the other tuners' channels can make Jellyfin ask for this plugin's list again; that nested request
+        // must not wait for this check.
+        if (IsRunning || Interlocked.CompareExchange(ref _rechecking, 1, 0) != 0)
+        {
+            return;
+        }
+
+        var check = Task.Run(async () =>
+        {
+            try
+            {
+                using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+                var cfg = Plugin.Instance!.Configuration;
+                var included = _store.GetViews(cfg).Where(v => v.Included).Select(v => v.Channel).ToList();
+                var run = _store.GetRunInfo().LastRun;
+                if (run == null || included.Count == 0)
+                {
+                    return;
+                }
+
+                await RunDuplicateCheckAsync(included, cfg, run, true, limit.Token).ConfigureAwait(false);
+                if (!IsRunning)
+                {
+                    _store.SetRun(run);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Duplicate check failed; keeping the previous result");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _rechecking, 0);
+            }
+        });
+        try
+        {
+            await check.WaitAsync(TimeSpan.FromSeconds(20), ct).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            Activity.Add(ActivityKind.Info, "The duplicate check is taking a while, so Jellyfin got the channel list from the last check");
+        }
+    }
+
+    /// <summary>Tells the other plugins about changed duplicate settings, so they needn't wait for the next refresh.</summary>
+    public void ShareDuplicateSettings(PluginConfiguration cfg) => _dedupe.PublishSettings(DedupeSettingsOf(cfg));
+
     /// <summary>The duplicate-check settings, from the plugin configuration.</summary>
     public static DedupeSettings DedupeSettingsOf(PluginConfiguration cfg) => new()
     {
@@ -264,7 +320,7 @@ public class PlutoService
     /// Publishes our check results for the other plugins, then works out which of our channels a higher-priority
     /// tuner already has working. Other tuners and their channels are only read, never changed.
     /// </summary>
-    private async Task RunDuplicateCheckAsync(List<PlutoChannel> included, PluginConfiguration cfg, RunSummary run, CancellationToken ct)
+    private async Task RunDuplicateCheckAsync(List<PlutoChannel> included, PluginConfiguration cfg, RunSummary run, bool recheck, CancellationToken ct)
     {
         var health = _store.GetHealth();
         var ours = included.Select(c => new DedupeChannel
@@ -280,7 +336,7 @@ public class PlutoService
         if (!settings.Enabled)
         {
             _store.SetSkipped(Array.Empty<SkippedChannel>());
-            _dedupe.Publish(ours, cfg.RegisteredTunerId);
+            _dedupe.Publish(ours, cfg.RegisteredTunerId, settings);
             return;
         }
 
@@ -302,18 +358,19 @@ public class PlutoService
                 OtherSource = s.OtherSource,
                 Reason = s.Reason
             }).ToList();
+            var before = _store.GetSkipped().Keys.ToHashSet(StringComparer.Ordinal);
             _store.SetSkipped(skipped);
-            var skippedKeys = skipped.Select(k => k.Key).ToHashSet(StringComparer.Ordinal);
-            foreach (var s in ours)
-            {
-                s.Published &= !skippedKeys.Contains(s.Key);
-            }
-
-            _dedupe.Publish(ours, cfg.RegisteredTunerId);
-            run.DuplicateNotes = result.Sources.Count == 0
+            ChannelDedupe.Mark(ours, result.Skipped);
+            _dedupe.Publish(ours, cfg.RegisteredTunerId, settings);
+            run.DuplicateNotes = result.Sources.Count + result.Notes.Count == 0
                 ? new List<string> { "No other tuners in Live TV" }
                 : result.Sources.Concat(result.Notes).ToList();
             run.DuplicatesKept = result.Kept.Select(k => k.Name + ": " + k.Reason).ToList();
+            if (recheck && before.SetEquals(skipped.Select(s => s.Key)))
+            {
+                return;
+            }
+
             Activity.Add(ActivityKind.Refresh, $"Duplicate check: {skipped.Count} channels left out; other sources: {string.Join("; ", run.DuplicateNotes)}");
             foreach (var s in skipped.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
             {

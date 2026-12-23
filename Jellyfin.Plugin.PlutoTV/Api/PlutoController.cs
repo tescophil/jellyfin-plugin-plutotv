@@ -93,6 +93,7 @@ public class PlutoController : ControllerBase
         }
 
         await _service.EnsureChannelsAsync(ct).ConfigureAwait(false);
+        await _service.RecheckDuplicatesAsync(ct).ConfigureAwait(false);
         return Content(_builder.BuildM3u(BaseUrl(), Cfg, region), "audio/x-mpegurl", Encoding.UTF8);
     }
 
