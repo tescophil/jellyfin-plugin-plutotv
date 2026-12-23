@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.9.12",
+        "changelog": "- **Talk shows no longer count as news.** Sources file shows such as Dr. Phil under the genre \"News & Information\", which put them in Jellyfin's News section. That genre now only counts as news on a news channel. Nor does anything count as news in a daytime, talk show, game show or reality group.\n- **Clearer setting.** The category lists tick box on the Lineup tab now says what it replaces: each channel's own category, which is less accurate.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.9/pluto-tv_1.2.9.12.zip",
+        "checksum": "5f8f923e9c27860ebf378c1c1067d06c",
+        "timestamp": "2026-12-23T14:36:51Z"
+      },
+      {
+        "version": "1.2.9.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **Talk shows no longer count as news.** Sources file shows such as Dr. Phil under the genre \"News & Information\", which put them in Jellyfin's News section. That genre now only counts as news on a news channel. Nor does anything count as news in a daytime, talk show, game show or reality group.\n- **Clearer setting.** The category lists tick box on the Lineup tab now says what it replaces: each channel's own category, which is less accurate.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.9/pluto-tv_1.2.9.11.zip",
+        "checksum": "4771e1066b57f308459d3bc2574599a9",
+        "timestamp": "2026-12-23T14:36:51Z"
+      },
+      {
         "version": "1.2.8.12",
         "changelog": "- **Fewer things in Movies that aren't films.** A guide entry longer than five hours no longer counts as a film. Some channels fill the guide with one entry that runs for days.\n- **All-day clip channels are left out.** Off the film channels, nothing on a channel with \"24/7\" in its name, such as Mythical 24/7, counts as a film, nor does anything called a compilation or a throwback.",
         "targetAbi": "12.0.0.0",
