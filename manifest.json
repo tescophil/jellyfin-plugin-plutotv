@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.13.12",
+        "changelog": "- **No change in how channels are checked.** The stream checks now come from the code shared with the Plex TV plugin, like the streaming engine did in 1.2.12, so a fix to them only has to be made once.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.13/pluto-tv_1.2.13.12.zip",
+        "checksum": "a4eabb23ca61a97b0866bf6119f5bdc5",
+        "timestamp": "2026-12-24T21:53:01Z"
+      },
+      {
+        "version": "1.2.13.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **No change in how channels are checked.** The stream checks now come from the code shared with the Plex TV plugin, like the streaming engine did in 1.2.12, so a fix to them only has to be made once.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.13/pluto-tv_1.2.13.11.zip",
+        "checksum": "939bf1861e4ae0173c8bfd88921fbb42",
+        "timestamp": "2026-12-24T21:53:01Z"
+      },
+      {
         "version": "1.2.12.12",
         "changelog": "- **No change in how channels play.** The streaming engine, which joins programmes and ads into one steady stream, now comes from code shared with the Plex TV plugin, so a fix to it only has to be made once. In tests, the new version sent exactly the same stream as 1.2.11. If a channel plays differently from before, please report it; 1.2.11 can still be installed from the catalogue.",
         "targetAbi": "12.0.0.0",
