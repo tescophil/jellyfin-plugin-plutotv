@@ -209,6 +209,7 @@ public class PlutoService
             }
 
             Phase = "Looking for channels other tuners already have";
+            progress?.Report(92);
             await RunDuplicateCheckAsync(included, cfg, run, false, ct).ConfigureAwait(false);
 
             run.Finished = DateTimeOffset.UtcNow;
@@ -428,7 +429,7 @@ public class PlutoService
             {
                 gate.Release();
                 var n = Interlocked.Increment(ref done);
-                progress?.Report(10 + (90.0 * n / total));
+                progress?.Report(10 + (80.0 * n / total));
             }
         })).ConfigureAwait(false);
 
