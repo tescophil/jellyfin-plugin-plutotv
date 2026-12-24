@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.15.12",
+        "changelog": "- **See which channels have subtitles.** The stream check now also notes the subtitles a channel sends, and the Channels tab shows a CC badge next to its name. Tap it for the format and languages. \"CC?\" means the channel has not been checked yet; only channels that are turned on are checked. There is a \"With subtitles\" filter, and the Status tab has the total.\n- Jellyfin cannot show these subtitles on live channels yet; this shows what the services send. Captions hidden inside the picture can only be found while someone is talking, so results can fill in over a few daily refreshes. The check needs no extra downloads and does not affect playback.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.15/pluto-tv_1.2.15.12.zip",
+        "checksum": "c2b9ff4e5f1879bdc363f07fe6f11b01",
+        "timestamp": "2026-12-24T22:28:56Z"
+      },
+      {
+        "version": "1.2.15.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **See which channels have subtitles.** The stream check now also notes the subtitles a channel sends, and the Channels tab shows a CC badge next to its name. Tap it for the format and languages. \"CC?\" means the channel has not been checked yet; only channels that are turned on are checked. There is a \"With subtitles\" filter, and the Status tab has the total.\n- Jellyfin cannot show these subtitles on live channels yet; this shows what the services send. Captions hidden inside the picture can only be found while someone is talking, so results can fill in over a few daily refreshes. The check needs no extra downloads and does not affect playback.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.15/pluto-tv_1.2.15.11.zip",
+        "checksum": "31e7fd0384560b5227aa36cdb097a5f1",
+        "timestamp": "2026-12-24T22:28:56Z"
+      },
+      {
         "version": "1.2.14.12",
         "changelog": "- **The Channels tab and Jellyfin's dashboard now always agree about a refresh.** The tab gave the time a refresh started fetching channels as \"Last refresh\", with the numbers of the one before, so it looked finished while it was still running. It now gets the state and percentage from Jellyfin's own task, says \"Refreshing now\" until it ends, and gives the time it finished.\n- **Refreshes that start by themselves show up too.** When one started at 3am, after a restart or from the dashboard while the page was open, the page did not notice.\n- The percentage no longer reaches 100% before the check for duplicate channels is done. The BBC TV and Plex TV plugins get the same change.",
         "targetAbi": "12.0.0.0",
