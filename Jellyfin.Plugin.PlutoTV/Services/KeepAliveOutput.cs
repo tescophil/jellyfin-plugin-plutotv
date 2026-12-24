@@ -29,6 +29,10 @@ public sealed class KeepAliveOutput : IAsyncDisposable
     private long _lastWrite = Environment.TickCount64;
     private bool _started;
     private bool _holding;
+    private bool _longWait;
+
+    // Pluto delivers in bursts, so waits of a few seconds happen all the time and only matter for troubleshooting.
+    private static readonly TimeSpan WorthLogging = TimeSpan.FromSeconds(10);
 
     /// <param name="idleAfter">How long nothing may be sent before null packets are sent instead.</param>
     public KeepAliveOutput(Stream output, ILogger logger, string label, CancellationToken ct, TimeSpan? idleAfter = null)
@@ -97,11 +101,17 @@ public sealed class KeepAliveOutput : IAsyncDisposable
             _carryLength = data.Length - whole;
             await _output.FlushAsync(ct).ConfigureAwait(false);
             _started = true;
-            Interlocked.Exchange(ref _lastWrite, Environment.TickCount64);
+            var idleFor = Environment.TickCount64 - Interlocked.Exchange(ref _lastWrite, Environment.TickCount64);
             if (_holding)
             {
                 _holding = false;
-                _logger.LogInformation("Pluto stream {Channel}: data flowing again after {Count} keep-alives", _label, KeepAlives);
+                _logger.Log(
+                    _longWait ? LogLevel.Information : LogLevel.Debug,
+                    "Pluto stream {Channel}: data flowing again after {Seconds:0.0}s ({Count} keep-alives so far)",
+                    _label,
+                    idleFor / 1000.0,
+                    KeepAlives);
+                _longWait = false;
             }
         }
         finally
@@ -137,10 +147,20 @@ public sealed class KeepAliveOutput : IAsyncDisposable
                     if (!_holding)
                     {
                         _holding = true;
-                        _logger.LogInformation(
+                        _logger.LogDebug(
                             "Pluto stream {Channel}: nothing to send for {Seconds}s; keeping Jellyfin's stream open until Pluto catches up",
                             _label,
                             (int)IdleAfter.TotalSeconds);
+                    }
+
+                    var idleFor = Environment.TickCount64 - Interlocked.Read(ref _lastWrite);
+                    if (!_longWait && idleFor >= WorthLogging.TotalMilliseconds)
+                    {
+                        _longWait = true;
+                        _logger.LogInformation(
+                            "Pluto stream {Channel}: nothing to send for {Seconds}s; keeping Jellyfin's stream open until Pluto catches up",
+                            _label,
+                            idleFor / 1000);
                     }
                 }
                 finally
