@@ -3,6 +3,7 @@ using System.Text;
 using Jellyfin.Plugin.PlutoTV.Configuration;
 using Jellyfin.Plugin.PlutoTV.Services;
 using Jellyfin.Plugin.Shared.Cpu;
+using Jellyfin.Plugin.Shared.Tasks;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Configuration;
@@ -452,6 +453,7 @@ public class PlutoController : ControllerBase
         return Ok(new
         {
             Streams = streams,
+            Refreshing = CurrentRefresh() != null,
             FfmpegCpu = streams.Sum(s => (s.FeedCpu ?? 0) + s.PlaybackCpu),
             CpuReady = cpu.Ready,
             JellyfinCpu = cpu.Jellyfin,
@@ -535,7 +537,7 @@ public class PlutoController : ControllerBase
     {
         var cfg = Cfg;
         var health = _store.GetHealth();
-        var (lastRefresh, lastRun) = _store.GetRunInfo();
+        var (_, lastRun) = _store.GetRunInfo();
         var published = _store.GetVisible(cfg, null);
         var skipped = cfg.DuplicateCheck ? _store.GetSkipped() : new Dictionary<string, Models.SkippedChannel>();
         var schemeNumbers = cfg.ShowChannelNumbers ? ChannelNumbers.SchemeNumbers(cfg, published) : new Dictionary<string, string>();
@@ -593,9 +595,8 @@ public class PlutoController : ControllerBase
             Running = _service.IsRunning,
             InLiveTv = _registrar.IsRegistered(),
             IconVersion = IconGenerator.Version,
-            Progress = _service.Progress,
-            Phase = _service.Phase,
-            LastRefresh = lastRefresh,
+            Task = CurrentRefresh(),
+            LastRefresh = lastRun?.Finished,
             LastRun = lastRun,
             cfg.ShowChannelNumbers,
             PendingChanges = cfg.PendingChannelChanges ?? Array.Empty<string>(),
@@ -677,11 +678,16 @@ public class PlutoController : ControllerBase
         return Ok(new { Number = now.TryGetValue(channel.Key, out var n) ? n : null });
     }
 
+    /// <summary>The refresh that is running, as Jellyfin's dashboard shows it, or null. A first use without channels also fetches them outside the task.</summary>
+    private RefreshStatus? CurrentRefresh() =>
+        RefreshStatus.Of(_taskManager, ScheduledTasks.RefreshTask.TaskKey, _service.Phase)
+        ?? (_service.IsRunning ? new RefreshStatus(_service.Phase, _service.Progress) : null);
+
     [HttpPost("Refresh")]
     [Authorize(Policy = "RequiresElevation")]
     public IActionResult Refresh()
     {
-        if (_service.IsRunning)
+        if (CurrentRefresh() != null)
         {
             return Ok(new { Started = false, Message = "A refresh is already running." });
         }

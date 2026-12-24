@@ -19,7 +19,10 @@ public class RefreshTask : IScheduledTask
 
     public string Name => "Refresh Pluto TV channels and check streams";
 
-    public string Key => "PlutoTvRefresh";
+    /// <summary>The task's key.</summary>
+    public const string TaskKey = "PlutoTvRefresh";
+
+    public string Key => TaskKey;
 
     public string Description =>
         "Fetches Pluto TV channels and guide data and checks that each channel is really streaming video.";
