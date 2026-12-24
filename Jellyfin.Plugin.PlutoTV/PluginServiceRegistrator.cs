@@ -1,5 +1,6 @@
 using Jellyfin.Plugin.PlutoTV.Services;
 using Jellyfin.Plugin.Shared.LiveTvRetry;
+using Jellyfin.Plugin.Shared.Subtitles;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
 using Microsoft.AspNetCore.Mvc;
@@ -26,6 +27,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
             CaptureStreams = () => Plugin.Instance?.Configuration.CaptureStreams == true
         });
         serviceCollection.AddSingleton<StreamRemuxer>();
+        serviceCollection.AddSingleton(new SubtitleStore(() => Plugin.Instance?.StateFile("subtitles.json")));
         StreamStats.Location = () => Plugin.Instance!.StateFile("stream-stats.json");
         serviceCollection.AddSingleton<GuideRefresher>();
         serviceCollection.AddSingleton<LiveTvRegistrar>();
