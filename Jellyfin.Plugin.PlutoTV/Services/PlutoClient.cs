@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Jellyfin.Plugin.PlutoTV.Configuration;
 using Jellyfin.Plugin.PlutoTV.Models;
 using MediaBrowser.Common.Net;
@@ -16,6 +17,10 @@ public class PlutoClient
 {
     /// <summary>User-Agent to send; configurable in the plugin settings.</summary>
     public static string UserAgent => Pick(Plugin.Instance?.Configuration.UserAgent, PlutoDefaults.UserAgent);
+
+    /// <summary>Removes the session token from any message before it is stored or shown.</summary>
+    public static string Sanitize(string message) =>
+        Regex.Replace(message, "jwt=[^&\\s\"']+", "jwt=...");
 
     private static PluginConfiguration Cfg => Plugin.Instance!.Configuration;
 

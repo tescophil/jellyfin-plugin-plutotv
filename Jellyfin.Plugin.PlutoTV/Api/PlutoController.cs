@@ -515,7 +515,7 @@ public class PlutoController : ControllerBase
             ok &= channels.Count > 0;
             if (channels.Count > 0)
             {
-                lines.Add("Example stream URL: " + HealthChecker.Sanitize(_client.BuildStreamUrl(session, channels[0].PlutoId)));
+                lines.Add("Example stream URL: " + PlutoClient.Sanitize(_client.BuildStreamUrl(session, channels[0].PlutoId)));
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException)

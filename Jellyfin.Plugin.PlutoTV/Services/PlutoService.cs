@@ -409,7 +409,7 @@ public class PlutoService
 
                 var trace = new StringBuilder();
                 var (ok, error) = await CheckWithRetryAsync(channel, region, cfg, trace, ct).ConfigureAwait(false);
-                var clean = error == null ? null : HealthChecker.Sanitize(error);
+                var clean = error == null ? null : PlutoClient.Sanitize(error);
                 results[channel.Key] = (ok, clean);
                 if (!ok && clean != null)
                 {
@@ -505,13 +505,13 @@ public class PlutoService
         try
         {
             var session = await _client.OpenSessionAsync(region, cfg.ClientId, ct).ConfigureAwait(false);
-            var result = await _checker.CheckAsync(channel, session, cfg, ct, trace).ConfigureAwait(false);
+            var result = await _checker.CheckAsync(_client.BuildStreamUrl(session, channel.PlutoId), cfg.TreatEndlistAsFailure, cfg.DeepCheckWithFfmpeg, ct, trace).ConfigureAwait(false);
             if (!result.Ok && result.Error != null && IsRetryable(result.Error))
             {
                 await Task.Delay(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
                 trace.AppendLine("--- first attempt: " + result.Error + " -> retrying with a fresh session ---");
                 session = await _client.OpenSessionAsync(region, cfg.ClientId, ct).ConfigureAwait(false);
-                result = await _checker.CheckAsync(channel, session, cfg, ct, trace).ConfigureAwait(false);
+                result = await _checker.CheckAsync(_client.BuildStreamUrl(session, channel.PlutoId), cfg.TreatEndlistAsFailure, cfg.DeepCheckWithFfmpeg, ct, trace).ConfigureAwait(false);
             }
 
             return result;
