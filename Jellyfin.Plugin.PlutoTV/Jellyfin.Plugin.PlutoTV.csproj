@@ -39,7 +39,8 @@
 
   <!-- Code shared with the other Live TV plugins: the tescophil/jellyfin-livetv-shared repo, a git submodule in shared/. -->
   <Import Project="../shared/common/Common.props" Condition="Exists('../shared/common/Common.props')" />
-  <Target Name="CheckSharedCode" BeforeTargets="CollectPackageReferences;CoreCompile" Condition="!Exists('../shared/common/Common.props')">
+  <Import Project="../shared/streaming/Streaming.props" Condition="Exists('../shared/streaming/Streaming.props')" />
+  <Target Name="CheckSharedCode" BeforeTargets="CollectPackageReferences;CoreCompile" Condition="!Exists('../shared/streaming/Streaming.props')">
     <Error Text="The shared code is missing. Run: git submodule update --init" />
   </Target>
 

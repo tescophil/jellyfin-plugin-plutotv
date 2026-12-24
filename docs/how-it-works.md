@@ -164,6 +164,7 @@ Jellyfin.Plugin.PlutoTV/
   Services/HealthChecker.cs           stream checks (HLS, AES-128, MPEG-TS)
   Services/ChannelStore.cs            state, selection, numbering
   Services/PlaylistBuilder.cs         M3U and XMLTV
+  ../shared/streaming/                the streaming engine, shared with the Plex TV plugin (HlsFeeder, StreamRemuxer...)
   Services/IconGenerator.cs           generated logos (font in Services/font.bin)
   Configuration/                      settings class and the settings page (configPage.html)
 ```

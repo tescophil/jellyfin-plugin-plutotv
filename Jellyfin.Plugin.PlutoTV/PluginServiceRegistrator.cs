@@ -16,7 +16,17 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<HealthChecker>();
         serviceCollection.AddSingleton<PlaylistBuilder>();
         serviceCollection.AddSingleton<PlutoService>();
+        serviceCollection.AddSingleton(new StreamSource
+        {
+            Name = "Pluto",
+            UserAgent = () => PlutoClient.UserAgent,
+            CaptureFolder = "plutotv-capture",
+            Sanitize = HealthChecker.Sanitize,
+            VideoMode = () => Plugin.Instance?.Configuration.VideoMode,
+            CaptureStreams = () => Plugin.Instance?.Configuration.CaptureStreams == true
+        });
         serviceCollection.AddSingleton<StreamRemuxer>();
+        StreamStats.Location = () => Plugin.Instance!.StateFile("stream-stats.json");
         serviceCollection.AddSingleton<GuideRefresher>();
         serviceCollection.AddSingleton<LiveTvRegistrar>();
         serviceCollection.AddHostedService<LiveTvStartup>();
