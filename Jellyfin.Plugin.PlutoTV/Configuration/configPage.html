@@ -163,6 +163,7 @@
         #PlutoConfigPage .ptv-logo img { max-width: 90%; max-height: 85%; object-fit: contain; }
         #PlutoConfigPage .ptv-check { width: 1.25em; height: 1.25em; cursor: pointer; accent-color: var(--ptv-accent); }
         #PlutoConfigPage .ptv-cc { border: 1px solid currentColor; border-radius: 4px; background: none; color: #90caf9; font: inherit; font-size: .68em; font-weight: 700; line-height: 1.3; padding: 0 .35em; margin-left: .5em; vertical-align: middle; cursor: pointer; }
+        #PlutoConfigPage .ptv-cc.listed { border-style: dashed; opacity: .6; }
         #PlutoConfigPage .ptv-cc.unknown { color: inherit; opacity: .4; }
         #PlutoConfigPage .ptv-ccinfo { font-size: .85em; opacity: .8; margin-top: .2em; }
         #PlutoConfigPage .ptv-tools select { padding: .55em .6em; font-size: .9em; border-radius: 6px; background: rgba(128,128,128,.15); color: inherit; border: 1px solid var(--ptv-line); }
@@ -369,7 +370,8 @@
                         </div>
                         <select id="fSubs" title="Show only channels with or without subtitles">
                             <option value="">Subtitles: any</option>
-                            <option value="yes">With subtitles</option>
+                            <option value="yes">Words seen</option>
+                            <option value="listed">Listed, no words seen yet</option>
                             <option value="no">None found</option>
                             <option value="unknown">Not checked</option>
                         </select>
@@ -941,8 +943,11 @@
             }
 
             // ---------- subtitles ----------
-            // Subtitles is missing until a channel has been checked, and an empty list when none were found.
-            function subState(c) { return !c.Subtitles ? 'unknown' : c.Subtitles.length ? 'yes' : 'no'; }
+            // Subtitles is missing until a channel has been checked, and an empty list when none were found. A track can be
+            // listed without ever having anything in it, so only words that were seen count as a yes.
+            function subState(c) {
+                return !c.Subtitles ? 'unknown' : !c.Subtitles.length ? 'no' : c.Subtitles.some(function (t) { return t.Seen; }) ? 'yes' : 'listed';
+            }
             function langName(code) {
                 if (!code || /^(und|mis|zxx)$/i.test(code)) { return ''; }
                 try { return new Intl.DisplayNames(undefined, { type: 'language' }).of(code) || code; } catch (e) { return code; }
@@ -951,7 +956,7 @@
                 if (!c.Subtitles) { return c.Included ? 'Subtitles not checked yet' : 'Subtitles are only checked for channels that are turned on'; }
                 var kinds = {};
                 c.Subtitles.forEach(function (t) {
-                    var k = t.Format + (t.Source === 'DASH' ? ' (DASH stream only)' : t.Format === 'Captions in the video' && !t.Seen ? ' (listed, not seen yet)' : '');
+                    var k = t.Format + (t.Source === 'DASH' ? ' (DASH stream only)' : !t.Seen ? ' (listed, no words seen yet)' : '');
                     var l = langName(t.Language);
                     kinds[k] = kinds[k] || [];
                     if (l && kinds[k].indexOf(l) < 0) { kinds[k].push(l); }
@@ -962,8 +967,8 @@
                 var s = subState(c);
                 if (s === 'no') { return; }
                 var b = document.createElement('button');
-                b.type = 'button'; b.className = 'ptv-cc' + (s === 'unknown' ? ' unknown' : ''); b.textContent = s === 'yes' ? 'CC' : 'CC?';
-                b.title = (s === 'yes' ? 'Subtitles: ' : '') + subText(c);
+                b.type = 'button'; b.className = 'ptv-cc' + (s === 'yes' ? '' : ' ' + s); b.textContent = s === 'unknown' ? 'CC?' : 'CC';
+                b.title = (s === 'unknown' ? '' : 'Subtitles: ') + subText(c);
                 b.addEventListener('click', function (e) {
                     // Phones have no tooltips, so a tap shows the text under the name.
                     e.stopPropagation();
@@ -976,14 +981,17 @@
             }
             function renderSubTotal() {
                 var on = channels.filter(function (c) { return c.Included; }), checked = on.filter(function (c) { return c.Subtitles; });
-                var withSubs = checked.filter(function (c) { return c.Subtitles.length; }), kinds = {};
+                var withSubs = checked.filter(function (c) { return subState(c) === 'yes'; }), kinds = {};
+                var listed = checked.filter(function (c) { return subState(c) === 'listed'; }).length;
                 withSubs.forEach(function (c) {
                     var seen = {};
-                    c.Subtitles.forEach(function (t) { var k = t.Format + (t.Source === 'DASH' ? ' (DASH only)' : ''); if (!seen[k]) { seen[k] = true; kinds[k] = (kinds[k] || 0) + 1; } });
+                    c.Subtitles.filter(function (t) { return t.Seen; }).forEach(function (t) { var k = t.Format + (t.Source === 'DASH' ? ' (DASH only)' : ''); if (!seen[k]) { seen[k] = true; kinds[k] = (kinds[k] || 0) + 1; } });
                 });
                 el('subTotal').textContent = !on.length ? '' : !checked.length ? 'Subtitles: not checked yet. Refresh Channels checks.'
                     : 'Subtitles: ' + withSubs.length + ' of ' + checked.length + ' channels'
-                        + (withSubs.length ? ' (' + Object.keys(kinds).sort(function (a, b) { return kinds[b] - kinds[a]; }).map(function (k) { return kinds[k] + ' ' + k; }).join(', ') + '). Jellyfin can\'t show them on live channels yet.' : '');
+                        + (withSubs.length ? ' (' + Object.keys(kinds).sort(function (a, b) { return kinds[b] - kinds[a]; }).map(function (k) { return kinds[k] + ' ' + k; }).join(', ') + ')' : '')
+                        + (listed ? ', and ' + listed + ' more list' + (listed === 1 ? 's' : '') + ' them but no words were seen yet' : '') + '.'
+                        + (withSubs.length || listed ? ' Jellyfin can\'t show them on live channels yet.' : '');
             }
 
             function filtered() {
