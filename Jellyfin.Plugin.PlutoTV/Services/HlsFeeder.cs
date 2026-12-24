@@ -73,6 +73,22 @@ public sealed partial class HlsFeeder
 
     private const int PlaylistTimeoutSeconds = 8;
 
+    /// <summary>Tries at a playlist before starting over, whatever the error.</summary>
+    private const int PlaylistMinTries = 3;
+
+    /// <summary>
+    /// How long to keep asking for the playlist of a stream that was playing while Pluto has trouble on its side.
+    /// Pluto's servers have hiccups of a few seconds, and starting over on a new session can replay part of an ad.
+    /// </summary>
+    private static readonly TimeSpan PlaylistPatience = TimeSpan.FromSeconds(8);
+
+    /// <summary>
+    /// True for errors that can pass by themselves: a server error, too many requests, a timeout or a lost connection.
+    /// Any other answer (403, 404, 410...) means the session is gone, and only a new one helps.
+    /// </summary>
+    private static bool MayPass(Exception ex) =>
+        ex is not HttpRequestException { StatusCode: { } code } || (int)code >= 500 || (int)code is 408 or 429;
+
     private void Capture(string name, ReadOnlySpan<byte> data)
     {
         if (_captureDir == null || Segments >= CaptureLimit)
@@ -116,6 +132,7 @@ public sealed partial class HlsFeeder
         var remapper = new TsRemapper();
         long? next = null;
         var playlistFailures = 0;
+        var failingSince = 0L;
         var skipped = false;
 
         while (!ct.IsCancellationRequested)
@@ -128,7 +145,7 @@ public sealed partial class HlsFeeder
                 url = list.Url;
                 if (playlistFailures > 0)
                 {
-                    _logger.LogInformation("Pluto stream {Channel}: playlist readable again", _label);
+                    _logger.LogInformation("Pluto stream {Channel}: playlist readable again after {Count} failed tries", _label, playlistFailures);
                     Activity.Add(ActivityKind.Stream, "Pluto's playlist is readable again", _label);
                 }
 
@@ -137,9 +154,20 @@ public sealed partial class HlsFeeder
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException && !ct.IsCancellationRequested)
             {
                 Activity.Add(ActivityKind.Warning, "Playlist unreadable: " + HealthChecker.Sanitize(ex.Message), _label);
-                if (++playlistFailures >= 3)
+                if (++playlistFailures == 1)
                 {
-                    _logger.LogWarning("Pluto stream {Channel}: playlist unreadable ({Error}); stopping", _label, ex.Message);
+                    failingSince = Environment.TickCount64;
+                    _logger.LogInformation("Pluto stream {Channel}: playlist unreadable ({Error}); trying again", _label, ex.Message);
+                }
+
+                // Only a stream that was already playing is worth the longer wait.
+                var patient = next != null && MayPass(ex)
+                    && Environment.TickCount64 - failingSince < PlaylistPatience.TotalMilliseconds;
+                if (playlistFailures >= PlaylistMinTries && !patient)
+                {
+                    _logger.LogWarning(
+                        "Pluto stream {Channel}: playlist still unreadable after {Count} tries ({Error}); starting over on a new session",
+                        _label, playlistFailures, ex.Message);
                     Activity.Add(ActivityKind.Warning, "Playlist unreadable; starting over", _label);
                     return;
                 }
