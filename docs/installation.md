@@ -52,7 +52,7 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (t
 `zip` and `git`.
 
 ```bash
-git clone https://github.com/tescophil/jellyfin-plugin-plutotv.git
+git clone --recurse-submodules https://github.com/tescophil/jellyfin-plugin-plutotv.git
 cd jellyfin-plugin-plutotv
 ./build.sh            # or ./build.sh 1.1.0.0 to set the version
 ```

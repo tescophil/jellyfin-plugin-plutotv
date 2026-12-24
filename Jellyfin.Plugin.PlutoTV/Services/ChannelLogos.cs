@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using Jellyfin.Plugin.PlutoTV.Models;
+using Jellyfin.Plugin.Shared.Logos;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.PlutoTV.Services;
