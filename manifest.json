@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.16.12",
+        "changelog": "- **The CC badge now says whether a channel's subtitles have words in them.** Some channels list a subtitle track that may never have anything in it. The stream check now opens each WebVTT track and looks for words. A solid CC badge means words were seen; a dashed one means the track is only listed so far.\n- Nobody may be talking when it looks, so results fill in over a few daily refreshes. Once words are seen, that channel's track is left alone for a week. The Status tab, the filter and the log show the numbers.\n- \"Also run ffmpeg on each stream\" makes far fewer requests: it opens one quality level instead of all of them.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.16/pluto-tv_1.2.16.12.zip",
+        "checksum": "e98d27cbbc7ef1584cea2c18ecec0ad3",
+        "timestamp": "2026-12-24T23:10:26Z"
+      },
+      {
+        "version": "1.2.16.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **The CC badge now says whether a channel's subtitles have words in them.** Some channels list a subtitle track that may never have anything in it. The stream check now opens each WebVTT track and looks for words. A solid CC badge means words were seen; a dashed one means the track is only listed so far.\n- Nobody may be talking when it looks, so results fill in over a few daily refreshes. Once words are seen, that channel's track is left alone for a week. The Status tab, the filter and the log show the numbers.\n- \"Also run ffmpeg on each stream\" makes far fewer requests: it opens one quality level instead of all of them.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.16/pluto-tv_1.2.16.11.zip",
+        "checksum": "022a2b06b3934a403c463ddbbd166ed5",
+        "timestamp": "2026-12-24T23:10:26Z"
+      },
+      {
         "version": "1.2.15.12",
         "changelog": "- **See which channels have subtitles.** The stream check now also notes the subtitles a channel sends, and the Channels tab shows a CC badge next to its name. Tap it for the format and languages. \"CC?\" means the channel has not been checked yet; only channels that are turned on are checked. There is a \"With subtitles\" filter, and the Status tab has the total.\n- Jellyfin cannot show these subtitles on live channels yet; this shows what the services send. Captions hidden inside the picture can only be found while someone is talking, so results can fill in over a few daily refreshes. The check needs no extra downloads and does not affect playback.",
         "targetAbi": "12.0.0.0",
