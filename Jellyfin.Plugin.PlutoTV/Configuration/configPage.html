@@ -162,6 +162,11 @@
             display: flex; align-items: center; justify-content: center; overflow: hidden; }
         #PlutoConfigPage .ptv-logo img { max-width: 90%; max-height: 85%; object-fit: contain; }
         #PlutoConfigPage .ptv-check { width: 1.25em; height: 1.25em; cursor: pointer; accent-color: var(--ptv-accent); }
+        #PlutoConfigPage .ptv-cc { border: 1px solid currentColor; border-radius: 4px; background: none; color: #90caf9; font: inherit; font-size: .68em; font-weight: 700; line-height: 1.3; padding: 0 .35em; margin-left: .5em; vertical-align: middle; cursor: pointer; }
+        #PlutoConfigPage .ptv-cc.unknown { color: inherit; opacity: .4; }
+        #PlutoConfigPage .ptv-ccinfo { font-size: .85em; opacity: .8; margin-top: .2em; }
+        #PlutoConfigPage .ptv-tools select { padding: .55em .6em; font-size: .9em; border-radius: 6px; background: rgba(128,128,128,.15); color: inherit; border: 1px solid var(--ptv-line); }
+        #PlutoConfigPage .ptv-tools select option { color: #000; }
         #PlutoConfigPage .ptv-pill { display: inline-block; padding: .15em .7em; border-radius: 1em; font-size: .82em; white-space: nowrap; font-weight: 600; }
         #PlutoConfigPage .ptv-pill.ok { background: rgba(60,180,90,.22); color: #6fdc8c; }
         #PlutoConfigPage .ptv-pill.bad { background: rgba(220,70,70,.22); color: #ff8a8a; }
@@ -307,6 +312,7 @@
                 </div>
 
                 <div id="statusChannels" class="ptv-section"><span class="material-icons live_tv" aria-hidden="true"></span>Channels <span id="gridCount" class="ptv-sub"></span></div>
+                <div id="subTotal" class="ptv-sub" style="margin-bottom:.8em"></div>
                 <div class="ptv-gridtools">
                     <input id="gName" type="text" placeholder="Search channels" />
                     <label class="ptv-sub">Sort by
@@ -361,6 +367,12 @@
                             <span class="material-icons search" aria-hidden="true"></span>
                             <input id="fName" type="text" placeholder="Search channels" />
                         </div>
+                        <select id="fSubs" title="Show only channels with or without subtitles">
+                            <option value="">Subtitles: any</option>
+                            <option value="yes">With subtitles</option>
+                            <option value="no">None found</option>
+                            <option value="unknown">Not checked</option>
+                        </select>
                         <span class="ptv-spacer"></span>
                         <button id="btnIncludeShown" is="emby-button" type="button" class="raised" title="Tick every channel in the list below"><span>Include all shown</span></button>
                         <button id="btnExcludeShown" is="emby-button" type="button" class="raised" title="Untick every channel in the list below"><span>Exclude all shown</span></button>
@@ -928,15 +940,62 @@
                 }, function () { setMessage('actionMessage', 'Could not change ' + c.Name + '\'s number.'); forceRender = true; refreshStatus(); });
             }
 
+            // ---------- subtitles ----------
+            // Subtitles is missing until a channel has been checked, and an empty list when none were found.
+            function subState(c) { return !c.Subtitles ? 'unknown' : c.Subtitles.length ? 'yes' : 'no'; }
+            function langName(code) {
+                if (!code || /^(und|mis|zxx)$/i.test(code)) { return ''; }
+                try { return new Intl.DisplayNames(undefined, { type: 'language' }).of(code) || code; } catch (e) { return code; }
+            }
+            function subText(c) {
+                if (!c.Subtitles) { return c.Included ? 'Subtitles not checked yet' : 'Subtitles are only checked for channels that are turned on'; }
+                var kinds = {};
+                c.Subtitles.forEach(function (t) {
+                    var k = t.Format + (t.Source === 'DASH' ? ' (DASH stream only)' : t.Format === 'Captions in the video' && !t.Seen ? ' (listed, not seen yet)' : '');
+                    var l = langName(t.Language);
+                    kinds[k] = kinds[k] || [];
+                    if (l && kinds[k].indexOf(l) < 0) { kinds[k].push(l); }
+                });
+                return Object.keys(kinds).map(function (k) { return k + (kinds[k].length ? ', ' + kinds[k].join(', ') : ''); }).join('; ');
+            }
+            function addSubBadge(nameEl, cell, c) {
+                var s = subState(c);
+                if (s === 'no') { return; }
+                var b = document.createElement('button');
+                b.type = 'button'; b.className = 'ptv-cc' + (s === 'unknown' ? ' unknown' : ''); b.textContent = s === 'yes' ? 'CC' : 'CC?';
+                b.title = (s === 'yes' ? 'Subtitles: ' : '') + subText(c);
+                b.addEventListener('click', function (e) {
+                    // Phones have no tooltips, so a tap shows the text under the name.
+                    e.stopPropagation();
+                    var info = cell.querySelector('.ptv-ccinfo');
+                    if (info) { info.remove(); return; }
+                    info = document.createElement('div'); info.className = 'ptv-ccinfo'; info.textContent = subText(c);
+                    cell.appendChild(info);
+                });
+                nameEl.appendChild(b);
+            }
+            function renderSubTotal() {
+                var on = channels.filter(function (c) { return c.Included; }), checked = on.filter(function (c) { return c.Subtitles; });
+                var withSubs = checked.filter(function (c) { return c.Subtitles.length; }), kinds = {};
+                withSubs.forEach(function (c) {
+                    var seen = {};
+                    c.Subtitles.forEach(function (t) { var k = t.Format + (t.Source === 'DASH' ? ' (DASH only)' : ''); if (!seen[k]) { seen[k] = true; kinds[k] = (kinds[k] || 0) + 1; } });
+                });
+                el('subTotal').textContent = !on.length ? '' : !checked.length ? 'Subtitles: not checked yet. Refresh Channels checks.'
+                    : 'Subtitles: ' + withSubs.length + ' of ' + checked.length + ' channels'
+                        + (withSubs.length ? ' (' + Object.keys(kinds).sort(function (a, b) { return kinds[b] - kinds[a]; }).map(function (k) { return kinds[k] + ' ' + k; }).join(', ') + '). Jellyfin can\'t show them on live channels yet.' : '');
+            }
+
             function filtered() {
                 var name = el('fName').value.trim().toLowerCase(),
                     region = el('fRegion').value, group = el('fGroup').value, state = el('fState').value,
-                    err = el('fError').value.trim().toLowerCase();
+                    err = el('fError').value.trim().toLowerCase(), subs = el('fSubs').value;
                 var rows = channels.filter(function (c) {
                     if (name && c.Name.toLowerCase().indexOf(name) < 0) { return false; }
                     if (region && c.Region !== region) { return false; }
                     if (group && c.Group !== group) { return false; }
                     if (state && stateLabel(c) !== state) { return false; }
+                    if (subs && subState(c) !== subs) { return false; }
                     if (err && (c.Error || '').toLowerCase().indexOf(err) < 0) { return false; }
                     return true;
                 });
@@ -950,6 +1009,7 @@
             }
 
             function renderTable() {
+                renderSubTotal();
                 var rows = filtered();
                 var pages = Math.max(1, Math.ceil(rows.length / view.size));
                 if (view.page >= pages) { view.page = pages - 1; }
@@ -980,6 +1040,7 @@
                     function cell(text) { var td = document.createElement('td'); td.textContent = text; tr.appendChild(td); return td; }
                     var nameTd = document.createElement('td');
                     var nm = document.createElement('div'); nm.className = 'ptv-name'; nm.textContent = c.Name; nameTd.appendChild(nm);
+                    addSubBadge(nm, nameTd, c);
                     if (c.Summary) {
                         var sm = document.createElement('div'); sm.className = 'ptv-summary'; sm.textContent = c.Summary; nameTd.appendChild(sm);
                         nameTd.title = c.Summary;
@@ -1019,7 +1080,7 @@
             ['fName', 'fError'].forEach(function (id) {
                 el(id).addEventListener('input', function () { view.page = 0; renderTable(); });
             });
-            ['fRegion', 'fGroup', 'fState'].forEach(function (id) {
+            ['fRegion', 'fGroup', 'fState', 'fSubs'].forEach(function (id) {
                 el(id).addEventListener('change', function () { view.page = 0; renderTable(); renderCounts(lastShowRunning); });
             });
             el('pageSize').addEventListener('change', function () { view.size = parseInt(el('pageSize').value, 10) || 25; view.page = 0; renderTable(); });

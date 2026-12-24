@@ -3,6 +3,7 @@ using System.Text;
 using Jellyfin.Plugin.PlutoTV.Configuration;
 using Jellyfin.Plugin.PlutoTV.Services;
 using Jellyfin.Plugin.Shared.Cpu;
+using Jellyfin.Plugin.Shared.Subtitles;
 using Jellyfin.Plugin.Shared.Tasks;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Common.Configuration;
@@ -28,6 +29,7 @@ public class PlutoController : ControllerBase
 {
     private readonly PlutoService _service;
     private readonly PlutoClient _client;
+    private readonly SubtitleStore _subtitles;
     private readonly ChannelStore _store;
     private readonly PlaylistBuilder _builder;
     private readonly StreamRemuxer _remuxer;
@@ -42,6 +44,7 @@ public class PlutoController : ControllerBase
     public PlutoController(
         PlutoService service,
         PlutoClient client,
+        SubtitleStore subtitles,
         ChannelStore store,
         PlaylistBuilder builder,
         StreamRemuxer remuxer,
@@ -55,6 +58,7 @@ public class PlutoController : ControllerBase
     {
         _service = service;
         _client = client;
+        _subtitles = subtitles;
         _store = store;
         _builder = builder;
         _remuxer = remuxer;
@@ -542,6 +546,7 @@ public class PlutoController : ControllerBase
         var skipped = cfg.DuplicateCheck ? _store.GetSkipped() : new Dictionary<string, Models.SkippedChannel>();
         var schemeNumbers = cfg.ShowChannelNumbers ? ChannelNumbers.SchemeNumbers(cfg, published) : new Dictionary<string, string>();
         var customNumbers = ChannelNumbers.Overrides(cfg);
+        var subtitles = _subtitles.All();
         var publishedKeys = published.Select(v => v.Channel.Key).ToHashSet(StringComparer.Ordinal);
         var channels = _store.GetViews(cfg).Select(v =>
         {
@@ -579,6 +584,7 @@ public class PlutoController : ControllerBase
                 v.Included,
                 v.Overridden,
                 State = state,
+                Subtitles = subtitles.TryGetValue(v.Channel.Key, out var tracks) ? tracks.Select(t => new { t.Format, t.Language, t.Source, t.Seen }) : null,
                 Failures = h?.ConsecutiveFailures ?? 0,
                 PlutoNumber = v.Channel.Number > 0 ? v.Channel.Number : (int?)null,
                 Published = publishedKeys.Contains(v.Channel.Key),
