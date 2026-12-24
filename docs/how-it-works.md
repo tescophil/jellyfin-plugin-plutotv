@@ -119,7 +119,7 @@ the other checks, its result is ignored.
 - **Categories.** Pluto's per-channel category field is unreliable, so the plugin uses Pluto's category lists
   instead, with your overrides on top.
 - **Jellyfin's sections.** Jellyfin fills Movies, Sports, News and For Kids by looking for words among a programme's
-  categories. `Shared/ProgrammeKinds.cs` works out the section from the channel's name and group, the programme's
+  categories. `shared/common/ProgrammeKinds.cs` works out the section from the channel's name and group, the programme's
   genres, its length and Pluto's film marker, and adds `Movie`, `Sports`, `News` or `Kids` only where it belongs. The
   plugin sets its guide entry in Live TV to look for just those words, because Jellyfin's defaults count "documentary"
   as news. Lists you have changed yourself are left alone.
@@ -176,4 +176,4 @@ Jellyfin then re-encodes the video until the channel is closed.
 
 For Pluto channels only, the plugin has the first retry copied again. If the player then fails within a minute, it
 can't play the copy, and Jellyfin re-encodes as usual; if it played for longer, it is copied again. Each decision is in
-the plugin's log. The code is in `Shared/CopyOnRetry.cs`.
+the plugin's log. The code is in `shared/common/CopyOnRetry.cs`.
