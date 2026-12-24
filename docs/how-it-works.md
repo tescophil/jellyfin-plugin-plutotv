@@ -161,10 +161,9 @@ Jellyfin.Plugin.PlutoTV/
   ScheduledTasks/RefreshTask.cs       the scheduled task
   Services/PlutoClient.cs             talks to Pluto
   Services/PlutoService.cs            orchestrates a refresh
-  Services/HealthChecker.cs           stream checks (HLS, AES-128, MPEG-TS)
   Services/ChannelStore.cs            state, selection, numbering
   Services/PlaylistBuilder.cs         M3U and XMLTV
-  ../shared/streaming/                the streaming engine, shared with the Plex TV plugin (HlsFeeder, StreamRemuxer...)
+  ../shared/streaming/                the streaming engine and stream checks, shared with the Plex TV plugin (HlsFeeder, HealthChecker...)
   Services/IconGenerator.cs           generated logos (font in Services/font.bin)
   Configuration/                      settings class and the settings page (configPage.html)
 ```

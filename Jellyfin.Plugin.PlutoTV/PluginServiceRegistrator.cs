@@ -21,7 +21,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
             Name = "Pluto",
             UserAgent = () => PlutoClient.UserAgent,
             CaptureFolder = "plutotv-capture",
-            Sanitize = HealthChecker.Sanitize,
+            Sanitize = PlutoClient.Sanitize,
             VideoMode = () => Plugin.Instance?.Configuration.VideoMode,
             CaptureStreams = () => Plugin.Instance?.Configuration.CaptureStreams == true
         });
