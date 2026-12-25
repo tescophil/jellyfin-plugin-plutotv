@@ -991,7 +991,7 @@
                     : 'Subtitles: ' + withSubs.length + ' of ' + checked.length + ' channels'
                         + (withSubs.length ? ' (' + Object.keys(kinds).sort(function (a, b) { return kinds[b] - kinds[a]; }).map(function (k) { return kinds[k] + ' ' + k; }).join(', ') + ')' : '')
                         + (listed ? ', and ' + listed + ' more list' + (listed === 1 ? 's' : '') + ' them but no words were seen yet' : '') + '.'
-                        + (withSubs.length || listed ? ' Jellyfin can\'t show them on live channels yet.' : '');
+                        + (withSubs.length || listed ? ' Jellyfin can\'t show them on live channels, but the Now and Next plugin can.' : '');
             }
 
             function filtered() {
