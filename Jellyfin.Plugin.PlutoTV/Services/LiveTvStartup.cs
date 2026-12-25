@@ -1,3 +1,4 @@
+using Jellyfin.Plugin.Shared.Subtitles;
 using MediaBrowser.Model.Tasks;
 using Microsoft.Extensions.Hosting;
 
@@ -12,13 +13,17 @@ public class LiveTvStartup : IHostedService
     private readonly LiveTvRegistrar _registrar;
     private readonly ITaskManager _taskManager;
     private readonly PlutoService _service;
+    private readonly ChannelStore _store;
+    private readonly SubtitleStore _subtitles;
     private Dictionary<string, string>? _lineup;
 
-    public LiveTvStartup(LiveTvRegistrar registrar, ITaskManager taskManager, PlutoService service)
+    public LiveTvStartup(LiveTvRegistrar registrar, ITaskManager taskManager, PlutoService service, ChannelStore store, SubtitleStore subtitles)
     {
         _registrar = registrar;
         _taskManager = taskManager;
         _service = service;
+        _store = store;
+        _subtitles = subtitles;
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -26,6 +31,7 @@ public class LiveTvStartup : IHostedService
         Activity.Add(ActivityKind.Info, "Plugin started");
         Upgrade();
         _registrar.Ensure();
+        LiveSubtitles.ShareChannels("PlutoTV", SubtitledChannels);
         if (Plugin.Instance != null)
         {
             _lineup = PendingChanges.LineupSettings(Plugin.Instance.Configuration);
@@ -33,6 +39,22 @@ public class LiveTvStartup : IHostedService
         }
 
         return Task.CompletedTask;
+    }
+
+    /// <summary>The stream addresses of the channels with subtitles, for the CC badge in Now and Next.</summary>
+    private string[] SubtitledChannels(string server)
+    {
+        var cfg = Plugin.Instance?.Configuration;
+        if (cfg == null)
+        {
+            return Array.Empty<string>();
+        }
+
+        // The same address the playlist uses: the one in the settings, or else the one Jellyfin asks at.
+        var configured = cfg.ServerBaseUrl?.Trim().TrimEnd('/');
+        var baseUrl = string.IsNullOrEmpty(configured) ? server : configured;
+        var keys = _subtitles.Showable();
+        return _store.GetChannels().Where(c => keys.Contains(c.Key)).Select(c => PlaylistBuilder.StreamUrl(baseUrl, cfg, c)).ToArray();
     }
 
     public Task StopAsync(CancellationToken cancellationToken)
