@@ -31,7 +31,7 @@ public class LiveTvStartup : IHostedService
         Activity.Add(ActivityKind.Info, "Plugin started");
         Upgrade();
         _registrar.Ensure();
-        LiveSubtitles.ShareChannels("PlutoTV", SubtitledChannels);
+        LiveSubtitles.ShareChannels("PlutoTV", s => Addresses(s, _subtitles.Showable()), s => Addresses(s, _subtitles.Listed()));
         if (Plugin.Instance != null)
         {
             _lineup = PendingChanges.LineupSettings(Plugin.Instance.Configuration);
@@ -41,8 +41,8 @@ public class LiveTvStartup : IHostedService
         return Task.CompletedTask;
     }
 
-    /// <summary>The stream addresses of the channels with subtitles, for the CC badge in Now and Next.</summary>
-    private string[] SubtitledChannels(string server)
+    /// <summary>The stream addresses of some channels, for the CC badge in Now and Next.</summary>
+    private string[] Addresses(string server, IReadOnlySet<string> keys)
     {
         var cfg = Plugin.Instance?.Configuration;
         if (cfg == null)
@@ -53,7 +53,6 @@ public class LiveTvStartup : IHostedService
         // The same address the playlist uses: the one in the settings, or else the one Jellyfin asks at.
         var configured = cfg.ServerBaseUrl?.Trim().TrimEnd('/');
         var baseUrl = string.IsNullOrEmpty(configured) ? server : configured;
-        var keys = _subtitles.Showable();
         return _store.GetChannels().Where(c => keys.Contains(c.Key)).Select(c => PlaylistBuilder.StreamUrl(baseUrl, cfg, c)).ToArray();
     }
 
