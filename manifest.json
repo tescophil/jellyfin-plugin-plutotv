@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.20.12",
+        "changelog": "- Tells the Now and Next plugin (1.35 or later) which channels have subtitles, for the CC badge in its guide. A channel gets the badge once the stream check has seen words in its subtitles, so the badges fill in over the first few daily refreshes.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.20/pluto-tv_1.2.20.12.zip",
+        "checksum": "94b75dad6bbf2d84db1cd0fb233a3547",
+        "timestamp": "2026-12-25T11:52:00Z"
+      },
+      {
+        "version": "1.2.20.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- Tells the Now and Next plugin (1.35 or later) which channels have subtitles, for the CC badge in its guide. A channel gets the badge once the stream check has seen words in its subtitles, so the badges fill in over the first few daily refreshes.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.20/pluto-tv_1.2.20.11.zip",
+        "checksum": "a96593a53bc9ce23bf0c3da4786f8659",
+        "timestamp": "2026-12-25T11:52:00Z"
+      },
+      {
         "version": "1.2.19.12",
         "changelog": "- **Subtitles can now be shown while you watch**, with the Now and Next plugin (1.34 or later): press the yellow button. They show wherever Now and Next itself does.\n- This plugin follows the channel's subtitles next to its picture and times them to it, through ad breaks too. They are only fetched while someone has them turned on.",
         "targetAbi": "12.0.0.0",
