@@ -1,5 +1,6 @@
 using Jellyfin.Plugin.PlutoTV.Services;
 using Jellyfin.Plugin.Shared.Guide;
+using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Tasks;
 using Microsoft.Extensions.Logging;
@@ -13,14 +14,16 @@ public class RefreshTask : IScheduledTask
     private readonly GuideRefresher _guide;
     private readonly LiveTvRegistrar _registrar;
     private readonly ILibraryManager _library;
+    private readonly IConfigurationManager _config;
     private readonly ILogger<RefreshTask> _logger;
 
-    public RefreshTask(PlutoService service, GuideRefresher guide, LiveTvRegistrar registrar, ILibraryManager library, ILogger<RefreshTask> logger)
+    public RefreshTask(PlutoService service, GuideRefresher guide, LiveTvRegistrar registrar, ILibraryManager library, IConfigurationManager config, ILogger<RefreshTask> logger)
     {
         _service = service;
         _guide = guide;
         _registrar = registrar;
         _library = library;
+        _config = config;
         _logger = logger;
     }
 
@@ -41,7 +44,7 @@ public class RefreshTask : IScheduledTask
         await _service.RefreshAsync(true, progress, cancellationToken).ConfigureAwait(false);
         _registrar.Ensure();
         // Before Jellyfin's guide refresh, which would delete them one at a time.
-        await EndedProgrammes.ClearAsync(_library, _logger, m => Activity.Add(ActivityKind.Refresh, m), cancellationToken).ConfigureAwait(false);
+        await EndedProgrammes.ClearAsync(_library, _config, LiveTvRegistrar.PlaylistPath, _logger, m => Activity.Add(ActivityKind.Refresh, m), cancellationToken).ConfigureAwait(false);
 
         if (Plugin.Instance!.Configuration.RefreshJellyfinGuide)
         {
