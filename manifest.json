@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.21.12",
+        "changelog": "- Channels that list subtitles, but had no words in them when they were checked, now get a dashed CC badge in the Now and Next plugin (1.37 or later). The badge turns solid, here and there, as soon as words are seen while someone watches with subtitles on, not only at the next check.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.21/pluto-tv_1.2.21.12.zip",
+        "checksum": "e912ccd856f03fd0d4ee156b280e36e2",
+        "timestamp": "2026-12-25T13:57:11Z"
+      },
+      {
+        "version": "1.2.21.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- Channels that list subtitles, but had no words in them when they were checked, now get a dashed CC badge in the Now and Next plugin (1.37 or later). The badge turns solid, here and there, as soon as words are seen while someone watches with subtitles on, not only at the next check.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.21/pluto-tv_1.2.21.11.zip",
+        "checksum": "ec28a6109269967773527b2819fecb5e",
+        "timestamp": "2026-12-25T13:57:11Z"
+      },
+      {
         "version": "1.2.20.12",
         "changelog": "- Tells the Now and Next plugin (1.35 or later) which channels have subtitles, for the CC badge in its guide. A channel gets the badge once the stream check has seen words in its subtitles, so the badges fill in over the first few daily refreshes.",
         "targetAbi": "12.0.0.0",
