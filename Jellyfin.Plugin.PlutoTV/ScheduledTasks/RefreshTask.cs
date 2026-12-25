@@ -1,5 +1,8 @@
 using Jellyfin.Plugin.PlutoTV.Services;
+using Jellyfin.Plugin.Shared.Guide;
+using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.PlutoTV.ScheduledTasks;
 
@@ -9,12 +12,16 @@ public class RefreshTask : IScheduledTask
     private readonly PlutoService _service;
     private readonly GuideRefresher _guide;
     private readonly LiveTvRegistrar _registrar;
+    private readonly ILibraryManager _library;
+    private readonly ILogger<RefreshTask> _logger;
 
-    public RefreshTask(PlutoService service, GuideRefresher guide, LiveTvRegistrar registrar)
+    public RefreshTask(PlutoService service, GuideRefresher guide, LiveTvRegistrar registrar, ILibraryManager library, ILogger<RefreshTask> logger)
     {
         _service = service;
         _guide = guide;
         _registrar = registrar;
+        _library = library;
+        _logger = logger;
     }
 
     public string Name => "Refresh Pluto TV channels and check streams";
@@ -33,6 +40,9 @@ public class RefreshTask : IScheduledTask
     {
         await _service.RefreshAsync(true, progress, cancellationToken).ConfigureAwait(false);
         _registrar.Ensure();
+        // Before Jellyfin's guide refresh, which would delete them one at a time.
+        await EndedProgrammes.ClearAsync(_library, _logger, m => Activity.Add(ActivityKind.Refresh, m), cancellationToken).ConfigureAwait(false);
+
         if (Plugin.Instance!.Configuration.RefreshJellyfinGuide)
         {
             _guide.Run();
