@@ -254,7 +254,7 @@ public class PlutoController : ControllerBase
         var guard = StopWhenUnwatchedAsync(name, streamCts, running);
         try
         {
-            await _remuxer.CopyToAsync(GetUrl, Response.Body, name, streamCts.Token, running).ConfigureAwait(false);
+            await _remuxer.CopyToAsync(GetUrl, Response.Body, name, streamCts.Token, running, () => _subtitles.Saw(statsKey, SubtitleTrack.WebVtt, "HLS", DateTime.UtcNow)).ConfigureAwait(false);
         }
         finally
         {
