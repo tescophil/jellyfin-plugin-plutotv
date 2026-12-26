@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.23.12",
+        "changelog": "- Subtitles are now saved with your recordings. When Jellyfin records a channel that has subtitles, an .srt file with the same name appears next to the recording when it ends, and Jellyfin shows it like any other subtitles. Any number of recordings can run at once, on different channels or the same one, whether or not someone is watching. It doesn't need the Now and Next plugin. To turn it off: Show advanced > Playback > Save subtitles with recordings.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.23/pluto-tv_1.2.23.12.zip",
+        "checksum": "9e7fa17e7a12e336096df9f578cc9656",
+        "timestamp": "2026-12-26T16:43:12Z"
+      },
+      {
+        "version": "1.2.23.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- Subtitles are now saved with your recordings. When Jellyfin records a channel that has subtitles, an .srt file with the same name appears next to the recording when it ends, and Jellyfin shows it like any other subtitles. Any number of recordings can run at once, on different channels or the same one, whether or not someone is watching. It doesn't need the Now and Next plugin. To turn it off: Show advanced > Playback > Save subtitles with recordings.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.23/pluto-tv_1.2.23.11.zip",
+        "checksum": "231fd4ca66218f1b8190b55b2584089c",
+        "timestamp": "2026-12-26T16:43:12Z"
+      },
+      {
         "version": "1.2.22.12",
         "changelog": "- With your region set to \"local\", the channel list of your own country is no longer fetched twice in each refresh and listed twice in the Channels table: once as \"local\", and once more as one of the known regions. If you turned on channels from the second copy by hand, it stays.",
         "targetAbi": "12.0.0.0",
