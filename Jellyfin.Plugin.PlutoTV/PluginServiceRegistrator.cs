@@ -32,6 +32,13 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<GuideRefresher>();
         serviceCollection.AddSingleton<LiveTvRegistrar>();
         serviceCollection.AddHostedService<LiveTvStartup>();
+        serviceCollection.AddSingleton(new RecordingSubtitlesOptions
+        {
+            Enabled = () => Plugin.Instance?.Configuration.SaveRecordingSubtitles == true,
+            Folder = () => Path.Combine(Plugin.Instance!.StateFolder, "recording-subtitles"),
+            Note = (message, channel, problem) => Activity.Add(problem ? ActivityKind.Warning : ActivityKind.Stream, message, channel)
+        });
+        serviceCollection.AddHostedService<RecordingSubtitles>();
 
         // Keeps a browser's retry of one of the plugin's channels from turning into a full re-encode.
         var retry = new CopyOnRetryFilter(LiveTvRegistrar.PlaylistPath, (message, channel) => Activity.Add(ActivityKind.Stream, message, channel));
