@@ -94,6 +94,9 @@ public class PlutoSession
     public string Token { get; set; } = string.Empty;
     public string Stitcher { get; set; } = string.Empty;
     public string StitcherParams { get; set; } = string.Empty;
+
+    /// <summary>The country whose channels Pluto serves in this session, such as GB.</summary>
+    public string? Country { get; set; }
     public DateTimeOffset Expires { get; set; }
 }
 

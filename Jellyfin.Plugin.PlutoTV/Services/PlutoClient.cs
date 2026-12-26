@@ -121,6 +121,7 @@ public class PlutoClient
             Token = token,
             Stitcher = stitcher,
             StitcherParams = stitcherParams,
+            Country = Nested(root, "session", "countryCode") ?? Nested(root, "session", "activeRegion"),
             Expires = DateTimeOffset.UtcNow + SessionLifetime
         };
     }
