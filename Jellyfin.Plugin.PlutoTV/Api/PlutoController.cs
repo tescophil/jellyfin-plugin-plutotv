@@ -3,6 +3,7 @@ using System.Text;
 using Jellyfin.Plugin.PlutoTV.Configuration;
 using Jellyfin.Plugin.PlutoTV.Services;
 using Jellyfin.Plugin.Shared.Cpu;
+using Jellyfin.Plugin.Shared.Guide;
 using Jellyfin.Plugin.Shared.Subtitles;
 using Jellyfin.Plugin.Shared.Tasks;
 using MediaBrowser.Controller.Library;
@@ -37,6 +38,8 @@ public class PlutoController : ControllerBase
     private readonly ISessionManager _sessions;
     private readonly ILiveTvManager _liveTv;
     private readonly IMediaSourceManager _sources;
+    private readonly ILibraryManager _library;
+    private readonly IConfigurationManager _config;
     private readonly LiveTvRegistrar _registrar;
     private readonly Microsoft.Extensions.Hosting.IHostApplicationLifetime _lifetime;
     private readonly ILogger<PlutoController> _logger;
@@ -52,6 +55,8 @@ public class PlutoController : ControllerBase
         ISessionManager sessions,
         ILiveTvManager liveTv,
         IMediaSourceManager sources,
+        ILibraryManager library,
+        IConfigurationManager config,
         LiveTvRegistrar registrar,
         Microsoft.Extensions.Hosting.IHostApplicationLifetime lifetime,
         ILogger<PlutoController> logger)
@@ -66,6 +71,8 @@ public class PlutoController : ControllerBase
         _sessions = sessions;
         _liveTv = liveTv;
         _sources = sources;
+        _library = library;
+        _config = config;
         _registrar = registrar;
         _lifetime = lifetime;
         _logger = logger;
@@ -340,10 +347,10 @@ public class PlutoController : ControllerBase
 
     /// <summary>Jellyfin's Live TV recordings in progress right now: channel name (as Jellyfin lists it), programme, end.</summary>
     private async Task<List<(string Channel, string Title, DateTime? Ends)>> RecordingNowAsync(CancellationToken ct) =>
-        RecordingNow(await _liveTv.GetTimers(new TimerQuery(), ct).ConfigureAwait(false));
+        RecordingNow((await _liveTv.GetTimers(new TimerQuery(), ct).ConfigureAwait(false)).Items);
 
-    private static List<(string Channel, string Title, DateTime? Ends)> RecordingNow(MediaBrowser.Model.Querying.QueryResult<TimerInfoDto> timers) =>
-        timers.Items
+    private static List<(string Channel, string Title, DateTime? Ends)> RecordingNow(IEnumerable<TimerInfoDto> timers) =>
+        timers
             .Where(t => t.Status == RecordingStatus.InProgress)
             .Select(t => (
                 Channel: Listed(t.ChannelName),
@@ -367,11 +374,16 @@ public class PlutoController : ControllerBase
     [Authorize(Policy = "RequiresElevation")]
     public async Task<IActionResult> GetStreams(CancellationToken ct)
     {
+        // Only count what is on the plugin's own channels: other Live TV sources (another plugin, an aerial tuner) share the
+        // timers and sessions, and can have a channel of the same name.
+        var tuner = OwnTuner.Find(_config, LiveTvRegistrar.PlaylistPath);
         List<(string Channel, string Title, DateTime? Ends)>? recordings;
-        MediaBrowser.Model.Querying.QueryResult<TimerInfoDto>? timers;
+        List<TimerInfoDto>? timers;
         try
         {
-            timers = await _liveTv.GetTimers(new TimerQuery(), ct).ConfigureAwait(false);
+            timers = (await _liveTv.GetTimers(new TimerQuery(), ct).ConfigureAwait(false)).Items
+                .Where(t => tuner.Has(t.ExternalChannelId))
+                .ToList();
             recordings = RecordingNow(timers);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -381,12 +393,9 @@ public class PlutoController : ControllerBase
             recordings = null;
         }
 
-        // Only count what is on Pluto channels: other Live TV sources (another plugin, an aerial tuner) share the timers.
-        var known = _store.GetChannels().Select(c => Listed(c.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var now0 = DateTime.UtcNow;
-        var upcoming = timers?.Items
-            .Where(t => known.Contains(Listed(t.ChannelName))
-                && t.Status != RecordingStatus.InProgress
+        var upcoming = timers?
+            .Where(t => t.Status != RecordingStatus.InProgress
                 && t.Status != RecordingStatus.Cancelled
                 && t.Status != RecordingStatus.Completed
                 && t.Status != RecordingStatus.Error
@@ -404,7 +413,8 @@ public class PlutoController : ControllerBase
             .ToList();
 
         var playing = _sessions.Sessions
-            .Where(s => s.NowPlayingItem?.Type == Jellyfin.Data.Enums.BaseItemKind.TvChannel)
+            .Where(s => s.NowPlayingItem?.Type == Jellyfin.Data.Enums.BaseItemKind.TvChannel
+                && tuner.Has(_library.GetItemById(s.NowPlayingItem.Id)?.ExternalId))
             .Select(s => new
             {
                 Channel = Listed(s.NowPlayingItem.Name),
@@ -465,8 +475,8 @@ public class PlutoController : ControllerBase
             Cores = Environment.ProcessorCount,
             RecordingsKnown = recordings != null,
             IdleLimitSeconds = (long)UnwatchedLimit.TotalSeconds,
-            Watching = playing.Count(p => known.Contains(p.Channel)),
-            RecordingCount = recordings?.Count(r => known.Contains(r.Channel)),
+            Watching = playing.Count,
+            RecordingCount = recordings?.Count,
             Upcoming = upcoming,
             Stats = StreamStats.All()
         });
