@@ -120,13 +120,26 @@ public class PlutoService
             var okRegions = new HashSet<string>();
 
             // Programmes are only downloaded and kept for channels that are turned on (same rules as the Channels table).
-            var isIncluded = ChannelStore.InclusionTest(cfg, _store.GetSelections());
+            var selections = _store.GetSelections();
+            var isIncluded = ChannelStore.InclusionTest(cfg, selections);
 
+            var own = ChannelStore.ParseRegions(cfg.Regions).Select(r => r.Code).ToHashSet(StringComparer.Ordinal);
+            var countries = new HashSet<string>(StringComparer.Ordinal);
             var regionIndex = 0;
             foreach (var region in regions)
             {
                 Phase = $"Fetching channels ({region.Code})";
                 progress.Report(10.0 * regionIndex++ / regions.Count);
+
+                // "local" is this server's own country, which is one of the known regions too: don't fetch the same list again.
+                // Unless some of its channels were turned on by hand, as those have keys of their own.
+                if (!own.Contains(region.Code) && countries.Contains(ChannelStore.CountryOf(region.Code))
+                    && !selections.Any(s => s.Value && s.Key.EndsWith("-" + region.Code, StringComparison.Ordinal)))
+                {
+                    okRegions.Add(region.Code);
+                    continue;
+                }
+
                 try
                 {
                     var session = await _client.GetSessionAsync(region, cfg.ClientId, true, ct).ConfigureAwait(false);
@@ -166,6 +179,10 @@ public class PlutoService
 
                     fetched.AddRange(regionChannels);
                     okRegions.Add(region.Code);
+                    if (own.Contains(region.Code) && regionChannels.Count > 0 && !string.IsNullOrEmpty(session.Country))
+                    {
+                        countries.Add(ChannelStore.CountryOf(session.Country));
+                    }
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested)
                 {

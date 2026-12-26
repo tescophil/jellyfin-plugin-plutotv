@@ -67,6 +67,10 @@ public class ChannelStore
         return list;
     }
 
+    /// <summary>What Pluto calls the country of a region: the code itself, but GB for "uk".</summary>
+    public static string CountryOf(string regionCode) =>
+        string.Equals(regionCode, "uk", StringComparison.OrdinalIgnoreCase) ? "GB" : regionCode.ToUpperInvariant();
+
     private string FilePath => Plugin.Instance!.StateFile("state.json");
 
     private void EnsureLoaded()
