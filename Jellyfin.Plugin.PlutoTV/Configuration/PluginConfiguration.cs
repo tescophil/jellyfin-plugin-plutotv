@@ -67,6 +67,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public string VideoMode { get; set; } = "Copy";
 
+    /// <summary>Save the subtitles of channels that have them as an .srt file next to each recording.</summary>
+    public bool SaveRecordingSubtitles { get; set; } = true;
+
     /// <summary>After each plugin refresh, clear Jellyfin's saved guide and run its Refresh Guide task.</summary>
     public bool RefreshJellyfinGuide { get; set; } = true;
 

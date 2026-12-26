@@ -36,12 +36,17 @@ restart Jellyfin; it fetches and checks your channels by itself and you're done.
 - **Subtitles while you watch.** Jellyfin can't show subtitles on live channels itself, so this plugin passes them to
   the [Now and Next](https://github.com/tescophil/jellyfin-plugin-nownext) plugin (1.37 or later), which draws them
   over the picture. It works on every channel where Pluto sends a subtitle track, and pauses during ad breaks, which
-  have none. They are only fetched while someone has them on.
+  have none. They are only fetched while someone has them on, or the channel is being recorded.
   - **Yellow button** on the remote turns them on and off. They are matched to the picture, and can be shifted earlier
     or later on each device if a TV shows them out of step.
   - **CC badges** show which channels have subtitles, on this plugin's Channels tab and in Now and Next's guide: solid
     once words were seen, dashed when the channel only lists subtitles so far. The channel refresh looks for words,
     and so does watching with subtitles on.
+- **Subtitles with your recordings.** When Jellyfin records a channel that has subtitles, the plugin saves them as an
+  `.srt` file next to the recording, with the same name, so they show up in Jellyfin like any others. The file appears
+  when the recording ends. Several recordings at once each get their own, also on one channel, and whether or not
+  someone is watching. It doesn't need Now and Next. Turn it off under **Playback > Save subtitles with recordings**
+  (press **Show advanced** first).
 - **Health checks.** A scheduled task (at startup and every day at 3am) downloads and decrypts the start of each
   channel's newest video segment and confirms a real video stream is flowing. Channels that keep failing are hidden
   and re-checked every run, so they come back on their own when they start working.
