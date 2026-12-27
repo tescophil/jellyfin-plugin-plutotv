@@ -213,6 +213,12 @@ The simplest way is to add the plugin repository to Jellyfin:
 2. Name: `Pluto TV`, URL: `https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/manifest.json`
 3. **Catalog**, find **Pluto TV**, install, then restart Jellyfin.
 
+**Want the other plugins too?** Use this address instead, in the same place. It lists Pluto TV together with BBC TV, Plex TV, Now and Next, Stream Monitor and WhisperSubs, so one repository covers them all ([jellyfin-plugins](https://github.com/tescophil/jellyfin-plugins)):
+
+```
+https://raw.githubusercontent.com/tescophil/jellyfin-plugins/main/manifest.json
+```
+
 Manual install and building from source are covered in [docs/installation.md](docs/installation.md).
 
 ## Quick start (one click)
