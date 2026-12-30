@@ -334,6 +334,7 @@ public class PlutoService
         RequireWorkingCopy = cfg.DuplicateRequireWorking,
         LooseMatching = string.Equals(cfg.DuplicateMatching, "Loose", StringComparison.OrdinalIgnoreCase),
         CompareSchedules = cfg.DuplicateCompareSchedules,
+        OwnCopies = true,
         AlwaysKeep = cfg.DuplicateAlwaysKeep,
         AlwaysSkip = cfg.DuplicateAlwaysSkip
     };
