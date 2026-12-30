@@ -536,7 +536,8 @@
                         <h3 style="margin-top:0">Channels left out as duplicates <span id="dupCount" class="ptv-sub"></span></h3>
                         <div class="fieldDescription" style="margin-bottom:.6em">
                             These Pluto TV channels are left out of the Pluto TV playlist and guide because a tuner higher in the priority
-                            list below already has a working copy in Jellyfin's Live TV. The other tuners' channels are never changed.
+                            list below already has a working copy in Jellyfin's Live TV, or because Pluto TV itself lists the same channel twice.
+                            The other tuners' channels are never changed.
                             The list is worked out at each channel refresh.
                         </div>
                         <div class="ptv-tablescroll"><table class="ptv-plain">
@@ -552,12 +553,12 @@
                     </div>
                     <fieldset class="verticalSection">
                         <legend>Duplicate check</legend>
-                        <label class="emby-checkbox-label"><input id="DuplicateCheck" type="checkbox" is="emby-checkbox" /><span>Leave out channels another tuner already has</span></label>
+                        <label class="emby-checkbox-label"><input id="DuplicateCheck" type="checkbox" is="emby-checkbox" /><span>Leave out duplicate channels</span></label>
                         <div class="inputContainer">
                             <label for="DuplicatePriority" style="display:block">Priority, highest first (one per line, matched against each tuner's name and address in Live TV)</label>
                             <textarea id="DuplicatePriority" class="ptv-area" rows="4" style="font-family:monospace"></textarea>
                             <div class="fieldDescription">
-                                A channel is only left out when a source <b>higher</b> in this list has it. The BBC and Plex TV plugins
+                                Between tuners, a channel is only left out when a source <b>higher</b> in this list has it. The BBC and Plex TV plugins
                                 use the same rule, so each channel stays on the highest source that has it working. A line <code>*</code>
                                 stands for every tuner not named; without one, unnamed tuners (an aerial tuner, a plain M3U) rank above everything.
                             </div>
@@ -575,11 +576,12 @@
                             </select>
                             <div class="fieldDescription">Channels also match when their guide ids (tvg-id, call sign) are the same.</div>
                         </div>
-                        <label class="emby-checkbox-label"><input id="DuplicateCompareSchedules" type="checkbox" is="emby-checkbox" /><span>Also match similar names when they show the same programmes</span></label>
+                        <label class="emby-checkbox-label"><input id="DuplicateCompareSchedules" type="checkbox" is="emby-checkbox" /><span>Also compare programmes to find duplicates under other names</span></label>
                         <div class="fieldDescription ptv-indent">
                             For names like "The Wicked Tuna Channel" and "Wicked Tuna": they count as duplicates when 70% or more of
                             their programmes match, whatever time they are on. Channels with the same name are always duplicates, whatever their schedules.
-                            To keep one anyway, add it to the always-keep list.
+                            Two Pluto TV channels, such as "Action 2" and "Action+", are the same channel when 90% or more of their programmes are
+                            the same at the same times; one that works is kept. To keep one anyway, add it to the always-keep list.
                         </div>
                         <div class="inputContainer">
                             <label for="DuplicateAlwaysKeep" style="display:block">Always keep (one channel name per line)</label>
@@ -1175,7 +1177,7 @@
                 el('dupCount').textContent = rows.length ? '(' + rows.length + ')' : '';
                 var run = status.LastRun || {};
                 el('dupNone').style.display = rows.length ? 'none' : '';
-                el('dupNone').textContent = !run.Finished ? 'The check runs with the first channel refresh.' : 'None: no Pluto TV channel is on a higher-priority tuner.';
+                el('dupNone').textContent = !run.Finished ? 'The check runs with the first channel refresh.' : 'None: no Pluto TV channel is on a higher-priority tuner or listed twice.';
                 var kept = run.DuplicatesKept || [];
                 el('dupKeptBox').style.display = kept.length ? '' : 'none';
                 var ul = el('dupKept'); ul.innerHTML = '';
