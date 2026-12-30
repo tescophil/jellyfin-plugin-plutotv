@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.26.12",
+        "changelog": "- **A channel Pluto TV itself lists twice under two names** (such as \"Pluto TV Action 2\" and \"Pluto TV Action+\") is now left out once. Until now the duplicate check only looked at other tuners. Two Pluto TV channels count as the same when their names share a word and at least 90% of their programmes are the same at the same times. The copy that works is kept.\n- Channels for other regions or languages, and channels without a guide to compare, are never left out this way. To keep both copies, add the channel to \"Always keep\" on the Duplicates tab (Show advanced), which also lists what was left out and why.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.26/pluto-tv_1.2.26.12.zip",
+        "checksum": "de906784b22b8450530efed6571615e3",
+        "timestamp": "2026-12-30T13:28:02Z"
+      },
+      {
+        "version": "1.2.26.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **A channel Pluto TV itself lists twice under two names** (such as \"Pluto TV Action 2\" and \"Pluto TV Action+\") is now left out once. Until now the duplicate check only looked at other tuners. Two Pluto TV channels count as the same when their names share a word and at least 90% of their programmes are the same at the same times. The copy that works is kept.\n- Channels for other regions or languages, and channels without a guide to compare, are never left out this way. To keep both copies, add the channel to \"Always keep\" on the Duplicates tab (Show advanced), which also lists what was left out and why.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.26/pluto-tv_1.2.26.11.zip",
+        "checksum": "8a361d9c7541ccd1ca70389fabbe6b62",
+        "timestamp": "2026-12-30T13:28:02Z"
+      },
+      {
         "version": "1.2.25.12",
         "changelog": "- **Channel logos with a dark background of their own** no longer get a light card, so they match the other channels. The new pictures show after the next Refresh Channels and Jellyfin guide refresh.\n- Same shared code as the BBC TV, Pluto TV, Plex TV and Samsung TV plugins. Samsung is now in the default duplicate priority list, last. A priority list you have saved stays as it is, and doesn't need Samsung added.",
         "targetAbi": "12.0.0.0",
