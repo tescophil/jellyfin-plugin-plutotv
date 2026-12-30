@@ -153,6 +153,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Experimental: also run Jellyfin's ffmpeg on each stream. The built-in video check does not need it.</summary>
     public bool DeepCheckWithFfmpeg { get; set; }
 
+    /// <summary>Save the details Jellyfin needs of each checked channel, so that opening it the first time is fast too.</summary>
+    public bool SaveDetailsAhead { get; set; } = true;
+
     /// <summary>Treat a "finished" (VOD) playlist on a live channel as a failure (Pluto's "not available" slate).</summary>
     public bool TreatEndlistAsFailure { get; set; } = true;
 

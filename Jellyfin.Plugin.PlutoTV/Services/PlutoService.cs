@@ -23,16 +23,22 @@ public class PlutoService
     private readonly ChannelStore _store;
     private readonly SubtitleStore _subtitles;
     private readonly HealthChecker _checker;
+    private readonly StreamRemuxer _remuxer;
+    private readonly FirstOpen _firstOpen;
     private readonly ChannelDedupe _dedupe;
     private readonly IHttpClientFactory _httpFactory;
     private readonly ILogger<PlutoService> _logger;
     private readonly SemaphoreSlim _run = new(1, 1);
     private int _rechecking;
+    private int _detailsSaved;
+    private ConcurrentQueue<string> _detailsFailed = new();
 
     public PlutoService(
         PlutoClient client,
         ChannelStore store,
         HealthChecker checker,
+        StreamRemuxer remuxer,
+        FirstOpen firstOpen,
         SubtitleStore subtitles,
         IServerConfigurationManager config,
         IApplicationPaths paths,
@@ -43,6 +49,8 @@ public class PlutoService
         _client = client;
         _store = store;
         _checker = checker;
+        _remuxer = remuxer;
+        _firstOpen = firstOpen;
         _subtitles = subtitles;
         _logger = logger;
         _httpFactory = httpFactory;
@@ -423,6 +431,7 @@ public class PlutoService
         using var gate = new SemaphoreSlim(Math.Clamp(cfg.CheckConcurrency, 1, 16));
         var done = 0;
         var total = channels.Count;
+        (_detailsSaved, _detailsFailed) = (0, new ConcurrentQueue<string>());
 
         await Task.WhenAll(channels.Select(async channel =>
         {
@@ -458,6 +467,12 @@ public class PlutoService
                 progress?.Report(10 + (80.0 * n / total));
             }
         })).ConfigureAwait(false);
+
+        if (_detailsSaved > 0 || !_detailsFailed.IsEmpty)
+        {
+            Activity.Add(ActivityKind.Refresh, $"Saved the details of {_detailsSaved} channel{(_detailsSaved == 1 ? string.Empty : "s")} for Jellyfin, so opening them the first time is fast"
+                + (_detailsFailed.IsEmpty ? string.Empty : $"; {_detailsFailed.Count} didn't work and will be tried at the next check: {string.Join(", ", _detailsFailed.Order(StringComparer.OrdinalIgnoreCase).Take(20))}"));
+        }
 
         // Which channels have subtitles, from the same playlists and segments and a look into the WebVTT tracks.
         _subtitles.Update(subtitles, DateTime.UtcNow);
@@ -555,6 +570,11 @@ public class PlutoService
                 result = await _checker.CheckAsync(_client.BuildStreamUrl(session, channel.PlutoId), cfg.TreatEndlistAsFailure, cfg.DeepCheckWithFfmpeg, ct, trace, subtitles).ConfigureAwait(false);
             }
 
+            if (result.Ok && cfg.SaveDetailsAhead)
+            {
+                await SaveDetailsAsync(channel, region, cfg, ct).ConfigureAwait(false);
+            }
+
             return result;
         }
         catch (HttpRequestException ex)
@@ -564,6 +584,54 @@ public class PlutoService
         catch (InvalidOperationException ex)
         {
             return (false, "session error: " + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Saves what Jellyfin needs to know before it plays a channel that has just passed its check. Somebody watching comes
+    /// first: then it is left to the next check.
+    /// </summary>
+    private async Task SaveDetailsAsync(PlutoChannel channel, RegionSpec region, PluginConfiguration cfg, CancellationToken ct)
+    {
+        if (ActiveStreams.Any)
+        {
+            return;
+        }
+
+        try
+        {
+            var configured = cfg.ServerBaseUrl?.Trim().TrimEnd('/');
+            var opening = _firstOpen.BeginAhead(
+                LiveTvRegistrar.PlaylistPath,
+                server => PlaylistBuilder.StreamUrl(string.IsNullOrEmpty(configured) ? server : configured, cfg, channel),
+                channel.Name);
+            if (!await opening.WantedAsync().ConfigureAwait(false))
+            {
+                return;
+            }
+
+            // A session of its own, as for any stream: Pluto plays one channel per session.
+            var session = await _client.OpenSessionAsync(region, Guid.NewGuid().ToString(), ct).ConfigureAwait(false);
+            var url = _client.BuildStreamUrl(session, channel.PlutoId);
+            if (await _remuxer.SaveDetailsAsync(url, channel.Name, opening, ct).ConfigureAwait(false) is not { } saved)
+            {
+                return;
+            }
+
+            if (saved)
+            {
+                Interlocked.Increment(ref _detailsSaved);
+            }
+            else
+            {
+                _detailsFailed.Enqueue(channel.Name);
+            }
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            // It says nothing about whether the channel works.
+            _detailsFailed.Enqueue(channel.Name);
+            _logger.LogDebug(ex, "Could not save the details of {Channel} ahead", channel.Name);
         }
     }
 

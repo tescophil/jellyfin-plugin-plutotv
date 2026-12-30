@@ -603,6 +603,11 @@
                         <label class="emby-checkbox-label"><input id="HealthChecksEnabled" type="checkbox" is="emby-checkbox" /><span>Check that channels are streaming</span></label>
                         <label class="emby-checkbox-label"><input id="TreatEndlistAsFailure" type="checkbox" is="emby-checkbox" /><span>Treat a finished/looping "not available" playlist as a failure</span></label>
                         <label class="emby-checkbox-label"><input id="ExcludeFailingChannels" type="checkbox" is="emby-checkbox" /><span>Hide channels that keep failing</span></label>
+                        <label class="emby-checkbox-label"><input id="SaveDetailsAhead" type="checkbox" is="emby-checkbox" /><span>Make the first open of each channel fast</span></label>
+                        <div class="fieldDescription ptv-indent">
+                            The check also saves the details Jellyfin needs before it plays a channel. The first check takes a few MB of each
+                            channel; after that only new channels and those Jellyfin has forgotten (it keeps them for up to 30 days).
+                        </div>
                         <label class="emby-checkbox-label"><input id="DeepCheckWithFfmpeg" type="checkbox" is="emby-checkbox" /><span>Also run ffmpeg on each stream (experimental - fails on Pluto's encrypted streams, leave off)</span></label>
                         <div class="inputContainer">
                             <label class="inputLabel inputLabelUnfocused" for="FailureThreshold">Hide after this many failed checks in a row</label>
@@ -829,7 +834,9 @@
             }
             function pollActivity() {
                 return api('PlutoTV/Activity?after=' + actLast).then(function (list) {
-                    if (!list || !list.length) { renderActivityCount(); return; }
+                    // When the server is slow, two requests can bring the same entries.
+                    list = (list || []).filter(function (e) { return e.Id > actLast; });
+                    if (!list.length) { renderActivityCount(); return; }
                     var box = el('activity');
                     var frag = document.createDocumentFragment();
                     list.forEach(function (e) { actLast = Math.max(actLast, e.Id); actLines.push(e); frag.appendChild(actRow(e)); });
@@ -1550,7 +1557,7 @@
             var sourceFields = ['KnownRegions', 'BootUrl', 'BootParameters', 'ChannelsUrl', 'GuideChannelsUrl', 'CategoriesUrl', 'StreamTemplate', 'UserAgent'];
             var textFields = ['Regions', 'ServerBaseUrl', 'GroupBy', 'VideoMode', 'ExcludeGroups', 'ExcludeChannels', 'CategoryRules', 'DuplicatePriority', 'DuplicateMatching', 'DuplicateAlwaysKeep', 'DuplicateAlwaysSkip'].concat(sourceFields);
             var numFields = { GuideHours: 48, FailureThreshold: 2, CheckConcurrency: 4 };
-            var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions', 'RefreshJellyfinGuide', 'SaveRecordingSubtitles', 'CaptureStreams', 'GuideProgrammePictures', 'DuplicateCheck', 'DuplicateRequireWorking', 'DuplicateCompareSchedules'];
+            var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'SaveDetailsAhead', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions', 'RefreshJellyfinGuide', 'SaveRecordingSubtitles', 'CaptureStreams', 'GuideProgrammePictures', 'DuplicateCheck', 'DuplicateRequireWorking', 'DuplicateCompareSchedules'];
 
             function syncNumberOptions() { el('numberOptions').classList.toggle('ptv-off', !el('ShowChannelNumbers').checked); }
             el('ShowChannelNumbers').addEventListener('change', syncNumberOptions);

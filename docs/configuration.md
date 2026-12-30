@@ -108,6 +108,7 @@ listed as pending on the Channels tab until Jellyfin next fetches the guide (Ref
 | Hide channels that keep failing | Failing channels are left out of Jellyfin. If off, they stay in the lineup. |
 | Hide after this many failed checks in a row | Default 2. An empty or missing playlist counts as a definite failure straight away. |
 | Channels checked at once | Default 4. Raise carefully; Pluto may rate-limit. |
+| Make the first open of each channel fast | On. The check also saves the details Jellyfin needs before it plays a channel. The first check takes a few MB of each channel; after that only new ones and those Jellyfin has cleared out (after 30 days at most). Left to the next check while somebody is watching a Pluto channel. |
 | Also run ffmpeg on each stream | Experimental. Currently fails on Pluto's encrypted streams. Leave off. |
 
 ## Sources tab
