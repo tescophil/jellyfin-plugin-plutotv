@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.29.12",
+        "changelog": "- **The stream check now makes the first open of each channel fast.** For each channel that works, it also saves the details Jellyfin needs before it plays it, so they are there before anybody opens the channel. The first check takes a few MB of each channel and is slower; after that only new channels and those Jellyfin has cleared out (after 30 days at most). It leaves this out while somebody is watching a Pluto TV channel, and does the rest at the next check.\n- It can be turned off with \"Make the first open of each channel fast\" on the Stream checks tab (Show advanced).\n- The Log tab no longer shows the same lines several times when the server is slow to answer.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.29/pluto-tv_1.2.29.12.zip",
+        "checksum": "c4fb6cb9512d508716a58c2383692b47",
+        "timestamp": "2026-12-30T17:31:18Z"
+      },
+      {
+        "version": "1.2.29.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **The stream check now makes the first open of each channel fast.** For each channel that works, it also saves the details Jellyfin needs before it plays it, so they are there before anybody opens the channel. The first check takes a few MB of each channel and is slower; after that only new channels and those Jellyfin has cleared out (after 30 days at most). It leaves this out while somebody is watching a Pluto TV channel, and does the rest at the next check.\n- It can be turned off with \"Make the first open of each channel fast\" on the Stream checks tab (Show advanced).\n- The Log tab no longer shows the same lines several times when the server is slow to answer.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.29/pluto-tv_1.2.29.11.zip",
+        "checksum": "540281ee76c0ffe8eca3751f36e9a05d",
+        "timestamp": "2026-12-30T17:31:18Z"
+      },
+      {
         "version": "1.2.28.12",
         "changelog": "- **The first time you open a channel is now about as fast as the times after it.** Jellyfin waits three seconds before it examines a channel it has no saved details of. The plugin now examines the start of the stream with Jellyfin's own prober and saves the details first, so Jellyfin skips the wait. Details Jellyfin already has are left alone, and if anything goes wrong Jellyfin does it itself, as before.",
         "targetAbi": "12.0.0.0",
