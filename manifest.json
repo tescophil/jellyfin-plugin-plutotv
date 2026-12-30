@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.27.12",
+        "changelog": "- **Fixes channels that freeze after a few seconds and never come back.** A sound timestamp split over two packets could reach ffmpeg uncorrected. ffmpeg then made hours of silence, and every restart froze at the same place. Such timestamps are now corrected like any other. Found on a Samsung TV channel; this plugin uses the same streaming code.\n- When ffmpeg stops, the Log tab now also shows what it said last.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.27/pluto-tv_1.2.27.12.zip",
+        "checksum": "2c4d47a372cc29d13a526c5ec28640e5",
+        "timestamp": "2026-12-30T14:24:33Z"
+      },
+      {
+        "version": "1.2.27.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **Fixes channels that freeze after a few seconds and never come back.** A sound timestamp split over two packets could reach ffmpeg uncorrected. ffmpeg then made hours of silence, and every restart froze at the same place. Such timestamps are now corrected like any other. Found on a Samsung TV channel; this plugin uses the same streaming code.\n- When ffmpeg stops, the Log tab now also shows what it said last.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.27/pluto-tv_1.2.27.11.zip",
+        "checksum": "ce85a4c3fee7daae518df661e9d9f267",
+        "timestamp": "2026-12-30T14:24:33Z"
+      },
+      {
         "version": "1.2.26.12",
         "changelog": "- **A channel Pluto TV itself lists twice under two names** (such as \"Pluto TV Action 2\" and \"Pluto TV Action+\") is now left out once. Until now the duplicate check only looked at other tuners. Two Pluto TV channels count as the same when their names share a word and at least 90% of their programmes are the same at the same times. The copy that works is kept.\n- Channels for other regions or languages, and channels without a guide to compare, are never left out this way. To keep both copies, add the channel to \"Always keep\" on the Duplicates tab (Show advanced), which also lists what was left out and why.",
         "targetAbi": "12.0.0.0",
