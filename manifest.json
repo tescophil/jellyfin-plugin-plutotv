@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.28.12",
+        "changelog": "- **The first time you open a channel is now about as fast as the times after it.** Jellyfin waits three seconds before it examines a channel it has no saved details of. The plugin now examines the start of the stream with Jellyfin's own prober and saves the details first, so Jellyfin skips the wait. Details Jellyfin already has are left alone, and if anything goes wrong Jellyfin does it itself, as before.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.28/pluto-tv_1.2.28.12.zip",
+        "checksum": "ed828962d84f279802770f2635599828",
+        "timestamp": "2026-12-30T15:23:49Z"
+      },
+      {
+        "version": "1.2.28.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **The first time you open a channel is now about as fast as the times after it.** Jellyfin waits three seconds before it examines a channel it has no saved details of. The plugin now examines the start of the stream with Jellyfin's own prober and saves the details first, so Jellyfin skips the wait. Details Jellyfin already has are left alone, and if anything goes wrong Jellyfin does it itself, as before.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.28/pluto-tv_1.2.28.11.zip",
+        "checksum": "af479d7850d9fa5b507b55d063d0c8c9",
+        "timestamp": "2026-12-30T15:23:49Z"
+      },
+      {
         "version": "1.2.27.12",
         "changelog": "- **Fixes channels that freeze after a few seconds and never come back.** A sound timestamp split over two packets could reach ffmpeg uncorrected. ffmpeg then made hours of silence, and every restart froze at the same place. Such timestamps are now corrected like any other. Found on a Samsung TV channel; this plugin uses the same streaming code.\n- When ffmpeg stops, the Log tab now also shows what it said last.",
         "targetAbi": "12.0.0.0",
