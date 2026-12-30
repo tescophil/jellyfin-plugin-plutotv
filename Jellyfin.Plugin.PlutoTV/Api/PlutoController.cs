@@ -34,6 +34,7 @@ public class PlutoController : ControllerBase
     private readonly ChannelStore _store;
     private readonly PlaylistBuilder _builder;
     private readonly StreamRemuxer _remuxer;
+    private readonly FirstOpen _firstOpen;
     private readonly ITaskManager _taskManager;
     private readonly ISessionManager _sessions;
     private readonly ILiveTvManager _liveTv;
@@ -51,6 +52,7 @@ public class PlutoController : ControllerBase
         ChannelStore store,
         PlaylistBuilder builder,
         StreamRemuxer remuxer,
+        FirstOpen firstOpen,
         ITaskManager taskManager,
         ISessionManager sessions,
         ILiveTvManager liveTv,
@@ -67,6 +69,7 @@ public class PlutoController : ControllerBase
         _store = store;
         _builder = builder;
         _remuxer = remuxer;
+        _firstOpen = firstOpen;
         _taskManager = taskManager;
         _sessions = sessions;
         _liveTv = liveTv;
@@ -212,6 +215,12 @@ public class PlutoController : ControllerBase
             return;
         }
 
+        var name = _store.GetChannels().FirstOrDefault(c => c.PlutoId == channelId && c.Region == spec.Code)?.Name ?? channelId;
+        var opening = _firstOpen.Begin(
+            LiveTvRegistrar.PlaylistPath,
+            [BaseUrl() + Request.Path + Request.QueryString, $"{Request.Scheme}://{Request.Host}{Request.PathBase}{Request.Path}{Request.QueryString}"],
+            name);
+
         // Open the first session before answering, so a Pluto outage gives Jellyfin a clean error.
         // Every stream gets a Pluto session (and client id) of its own, kept for its restarts. Pluto plays one channel
         // per session: with one shared session, starting a second stream stalled the first, its restart opened a new
@@ -243,7 +252,6 @@ public class PlutoController : ControllerBase
             return _client.BuildStreamUrl(session, channelId);
         }
 
-        var name = _store.GetChannels().FirstOrDefault(c => c.PlutoId == channelId && c.Region == spec.Code)?.Name ?? channelId;
         Response.StatusCode = StatusCodes.Status200OK;
         Response.ContentType = "video/mp2t";
         Response.Headers.CacheControl = "no-store";
@@ -261,7 +269,7 @@ public class PlutoController : ControllerBase
         var guard = StopWhenUnwatchedAsync(name, streamCts, running);
         try
         {
-            await _remuxer.CopyToAsync(GetUrl, Response.Body, name, streamCts.Token, running, () => _subtitles.Saw(statsKey, SubtitleTrack.WebVtt, "HLS", DateTime.UtcNow)).ConfigureAwait(false);
+            await _remuxer.CopyToAsync(GetUrl, Response.Body, name, streamCts.Token, running, () => _subtitles.Saw(statsKey, SubtitleTrack.WebVtt, "HLS", DateTime.UtcNow), opening).ConfigureAwait(false);
         }
         finally
         {

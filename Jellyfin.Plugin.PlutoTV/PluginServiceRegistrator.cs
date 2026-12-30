@@ -27,6 +27,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
             CaptureStreams = () => Plugin.Instance?.Configuration.CaptureStreams == true
         });
         serviceCollection.AddSingleton<StreamRemuxer>();
+        serviceCollection.AddSingleton<FirstOpen>();
         serviceCollection.AddSingleton(new SubtitleStore(() => Plugin.Instance?.StateFile("subtitles.json")));
         StreamStats.Location = () => Plugin.Instance!.StateFile("stream-stats.json");
         serviceCollection.AddSingleton<GuideRefresher>();
