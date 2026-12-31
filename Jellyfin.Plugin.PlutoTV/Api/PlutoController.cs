@@ -215,39 +215,24 @@ public class PlutoController : ControllerBase
             return;
         }
 
-        var name = _store.GetChannels().FirstOrDefault(c => c.PlutoId == channelId && c.Region == spec.Code)?.Name ?? channelId;
+        var channel = _store.GetChannels().FirstOrDefault(c => c.PlutoId == channelId && c.Region == spec.Code);
+        var name = channel?.Name ?? channelId;
         var opening = _firstOpen.Begin(
             LiveTvRegistrar.PlaylistPath,
             [BaseUrl() + Request.Path + Request.QueryString, $"{Request.Scheme}://{Request.Host}{Request.PathBase}{Request.Path}{Request.QueryString}"],
             name);
 
-        // Open the first session before answering, so a Pluto outage gives Jellyfin a clean error.
         // Every stream gets a Pluto session (and client id) of its own, kept for its restarts. Pluto plays one channel
         // per session: with one shared session, starting a second stream stalled the first, its restart opened a new
         // shared session, and that in turn knocked the second one off.
         var streamClientId = Guid.NewGuid().ToString();
-        string firstUrl;
-        try
-        {
-            var session = await _client.OpenSessionAsync(spec, streamClientId, ct).ConfigureAwait(false);
-            firstUrl = _client.BuildStreamUrl(session, channelId);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
-        {
-            _logger.LogWarning(ex, "Could not open Pluto session for stream request");
-            Response.StatusCode = StatusCodes.Status502BadGateway;
-            return;
-        }
 
         // Hand the feeder the master playlist: it follows the best quality level itself and keeps the others, where
         // it looks for the sound of ads that arrive without any on the best level.
+        // When no session can be opened, or the channel is dead, the viewer gets a message instead of an error: after a
+        // playback error Jellyfin's web player shows no picture on any channel until it is closed.
         async Task<string> GetUrl(bool fresh, CancellationToken token)
         {
-            if (!fresh)
-            {
-                return firstUrl;
-            }
-
             var session = await _client.OpenSessionAsync(spec, streamClientId, token).ConfigureAwait(false);
             return _client.BuildStreamUrl(session, channelId);
         }
@@ -269,7 +254,7 @@ public class PlutoController : ControllerBase
         var guard = StopWhenUnwatchedAsync(name, streamCts, running);
         try
         {
-            await _remuxer.CopyToAsync(GetUrl, Response.Body, name, streamCts.Token, running, () => _subtitles.Saw(statsKey, SubtitleTrack.WebVtt, "HLS", DateTime.UtcNow), opening).ConfigureAwait(false);
+            await _remuxer.CopyToAsync(GetUrl, Response.Body, name, streamCts.Token, running, () => _subtitles.Saw(statsKey, SubtitleTrack.WebVtt, "HLS", DateTime.UtcNow), opening, () => channel == null ? null : ChannelLogos.Card(channel)).ConfigureAwait(false);
         }
         finally
         {
