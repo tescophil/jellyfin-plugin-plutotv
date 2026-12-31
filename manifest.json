@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.32.12",
+        "changelog": "- **A message instead of a playback error when a channel is down.** After a playback error, Jellyfin's player could give other channels sound but no picture until you closed it. Now you see the channel's logo with \"Sorry, this channel is temporarily unavailable\", and can switch straight to another channel. The plugin tries again every 30 seconds, and the channel starts by itself when it is back.\n- The same goes for a channel that stops while you watch and can't be restarted, and for when Pluto itself can't be reached.\n- A recording keeps going too: it has the message for as long as the channel is down, and then the programme again.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.32/pluto-tv_1.2.32.12.zip",
+        "checksum": "11e1dec1a91e3f28c36de57f233c777b",
+        "timestamp": "2026-12-31T23:47:31Z"
+      },
+      {
+        "version": "1.2.32.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **A message instead of a playback error when a channel is down.** After a playback error, Jellyfin's player could give other channels sound but no picture until you closed it. Now you see the channel's logo with \"Sorry, this channel is temporarily unavailable\", and can switch straight to another channel. The plugin tries again every 30 seconds, and the channel starts by itself when it is back.\n- The same goes for a channel that stops while you watch and can't be restarted, and for when Pluto itself can't be reached.\n- A recording keeps going too: it has the message for as long as the channel is down, and then the programme again.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.32/pluto-tv_1.2.32.11.zip",
+        "checksum": "245d32ebeb1734d6a55d57a82f6c1518",
+        "timestamp": "2026-12-31T23:47:31Z"
+      },
+      {
         "version": "1.2.31.12",
         "changelog": "- **A channel that never starts, even though its stream is fine.** Jellyfin examines a channel once and keeps what it finds for 30 days. If the stream was broken just then, it saves a picture without a size, and the channel can't start. When you open a channel with such details, or its stream is checked, the plugin now removes them and has the channel examined again. Good details are left alone.",
         "targetAbi": "12.0.0.0",
