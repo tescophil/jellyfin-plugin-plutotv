@@ -38,6 +38,25 @@ public static class ChannelLogos
     /// <summary>Path of the channel's saved logo, or null when it has not been saved (yet).</summary>
     public static string? PathFor(PlutoChannel c) => PathFor(Stem(c, false));
 
+    /// <summary>The channel's logo on its card, or its name when the logo has not been saved (yet).</summary>
+    public static byte[] Card(PlutoChannel c)
+    {
+        try
+        {
+            if (PathFor(c) is { } path)
+            {
+                return File.ReadAllBytes(path);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The name will do.
+        }
+
+        var name = IconGenerator.GetPng(c.Name);
+        return LogoCanvas.Render(name) ?? name;
+    }
+
     /// <summary>Path of the channel's tall card for films, or null when there is none (yet).</summary>
     public static string? TallPathFor(PlutoChannel c) => Shapes.Contains(true) ? PathFor(Stem(c, true)) : null;
 

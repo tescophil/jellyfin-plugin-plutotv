@@ -147,7 +147,9 @@ decrypts every piece, gives programmes and ads the same track ids, rewrites the 
 exactly where the last one ended (keeping sound and picture in sync), and fills any missing sound with silence.
 The result goes through Jellyfin's own bundled FFmpeg, and Jellyfin receives one continuous MPEG-TS feed. FFmpeg
 stops as soon as Jellyfin stops reading, and if Pluto's stream stalls the plugin restarts it on a fresh session
-without breaking the feed.
+without breaking the feed. While a channel can't be played at all, you see its logo and "Sorry, this channel is
+temporarily unavailable" instead of a playback error; the plugin keeps trying, and the channel starts by itself when
+it is back.
 
 Every stream is repackaged this way. More in [How it works](docs/how-it-works.md#playing-a-channel).
 
