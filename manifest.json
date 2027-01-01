@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.33.12",
+        "changelog": "- **A channel that is too heavy to transcode no longer brings a small server to a halt.** When Jellyfin has to transcode a channel (4K in a browser, for instance) and can't do it in real time, the plugin stops it. That viewer sees the channel's logo with \"Stream transcoding for this channel is not possible on the current hardware\", and can switch straight to another channel. Anyone else watching the channel, and recordings, carry on.\n- A transcode that is busy but keeps up is left alone, and so is a channel that is itself slow. What was too heavy is remembered for a week for 4K and for an hour for HD, so the message then shows straight away.\n- To turn it off, go to the Playback tab (**Show advanced**) and untick **Stop transcodes this server can't keep up with**.\n- **See the original resolution of every stream.** The Status tab has a new **Source** column with what the channel itself sends, such as 2160p, and the codec and exact size under it. It shows for direct play and recordings too, not only for transcodes, and follows the channel when it changes size between programmes and adverts.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.33/pluto-tv_1.2.33.12.zip",
+        "checksum": "ab1a4eebe60ad611c285c7939b99a6eb",
+        "timestamp": "2027-01-01T13:21:39Z"
+      },
+      {
+        "version": "1.2.33.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **A channel that is too heavy to transcode no longer brings a small server to a halt.** When Jellyfin has to transcode a channel (4K in a browser, for instance) and can't do it in real time, the plugin stops it. That viewer sees the channel's logo with \"Stream transcoding for this channel is not possible on the current hardware\", and can switch straight to another channel. Anyone else watching the channel, and recordings, carry on.\n- A transcode that is busy but keeps up is left alone, and so is a channel that is itself slow. What was too heavy is remembered for a week for 4K and for an hour for HD, so the message then shows straight away.\n- To turn it off, go to the Playback tab (**Show advanced**) and untick **Stop transcodes this server can't keep up with**.\n- **See the original resolution of every stream.** The Status tab has a new **Source** column with what the channel itself sends, such as 2160p, and the codec and exact size under it. It shows for direct play and recordings too, not only for transcodes, and follows the channel when it changes size between programmes and adverts.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.33/pluto-tv_1.2.33.11.zip",
+        "checksum": "26b6a110c947460892eefcf30b0cdcb3",
+        "timestamp": "2027-01-01T13:21:39Z"
+      },
+      {
         "version": "1.2.32.12",
         "changelog": "- **A message instead of a playback error when a channel is down.** After a playback error, Jellyfin's player could give other channels sound but no picture until you closed it. Now you see the channel's logo with \"Sorry, this channel is temporarily unavailable\", and can switch straight to another channel. The plugin tries again every 30 seconds, and the channel starts by itself when it is back.\n- The same goes for a channel that stops while you watch and can't be restarted, and for when Pluto itself can't be reached.\n- A recording keeps going too: it has the message for as long as the channel is down, and then the programme again.",
         "targetAbi": "12.0.0.0",
