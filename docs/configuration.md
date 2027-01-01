@@ -150,6 +150,11 @@ picture at 30 fps. Use it only if playback freezes at ad breaks while Jellyfin i
 hardware encoder set under *Dashboard > Playback > Transcoding*, or software (x264) if there is none or it fails to
 start. Software encoding needs a reasonably powerful CPU. It applies to streams started after saving.
 
+**Stop transcodes this server can't keep up with** (on): when Jellyfin transcodes a channel for a player and falls more than four seconds
+behind real time with the CPU fully used, the plugin stops that transcode and shows the viewer a message. It remembers this until
+Jellyfin's transcoding settings change: for a week for pictures larger than 1080p (then for all channels with the same kind of picture), and for an hour for others.
+The Log tab says when it happens and how fast the transcode was.
+
 ## Log tab
 
 **Activity**: a live, timestamped list of what the plugin is doing, newest at the bottom, colour-coded by kind:

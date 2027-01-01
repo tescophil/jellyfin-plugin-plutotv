@@ -282,7 +282,7 @@
                 <div id="streamsCard" class="ptv-card ptv-streams">
                     <h3><span class="material-icons sensors" aria-hidden="true"></span><span id="streamsTitle">Streaming now</span></h3>
                     <div class="ptv-tablescroll"><table id="streamTable" class="ptv-plain ptv-streamtable">
-                        <thead><tr><th></th><th>Channel</th><th>Status</th><th>Location</th><th>Duration</th><th>CPU</th><th>User</th><th>Device</th><th>Playback</th></tr></thead>
+                        <thead><tr><th></th><th>Channel</th><th>Status</th><th>Location</th><th>Duration</th><th title="The picture the channel itself sends, whatever the player gets">Source</th><th>CPU</th><th>User</th><th>Device</th><th>Playback</th></tr></thead>
                         <tbody id="streamRows"></tbody>
                     </table></div>
                     <div id="streamNone" class="ptv-empty" style="display:none">Nothing is streaming right now.</div>
@@ -712,6 +712,12 @@
                                 fine; a Raspberry Pi will struggle, especially at 1080p). 720p uses less CPU than 1080p.
                                 Applies to streams started after you save.
                             </div>
+                        </div>
+                        <label class="emby-checkbox-label"><input id="StopHeavyTranscodes" type="checkbox" is="emby-checkbox" /><span>Stop transcodes this server can't keep up with</span></label>
+                        <div class="fieldDescription">
+                            When Jellyfin has to transcode a channel for a player (4K in a browser, for instance) and can't do
+                            it in real time, the whole server can grind to a halt. This stops it after a few seconds and shows that viewer a
+                            message instead. Others watching the channel, and recordings, aren't affected. It is tried again after an hour, or after a week for 4K.
                         </div>
                     </fieldset>
                     <fieldset class="verticalSection">
@@ -1362,6 +1368,7 @@
                             td(tr, status.join(', '), statusSub.join(', ')).rowSpan = span;
                             td(tr, (s.Region || '').toUpperCase()).rowSpan = span;
                             td(tr, ago(s.Seconds || 0).replace(/^for /, '')).rowSpan = span;
+                            td(tr, s.Source || '-', s.SourceDetail).rowSpan = span;
                             // The plugin's own ffmpeg fetches the channel; Jellyfin runs more to re-encode or repackage it for players.
                             td(tr, s.FfmpegPid == null ? 'restarting' : !r.CpuReady ? 'measuring…' : pct((s.FeedCpu || 0) + (s.PlaybackCpu || 0)),
                                 s.PlaybackCpu ? 'feed ' + pct(s.FeedCpu || 0) + ' · playback ' + pct(s.PlaybackCpu) : null).rowSpan = span;
@@ -1557,7 +1564,7 @@
             var sourceFields = ['KnownRegions', 'BootUrl', 'BootParameters', 'ChannelsUrl', 'GuideChannelsUrl', 'CategoriesUrl', 'StreamTemplate', 'UserAgent'];
             var textFields = ['Regions', 'ServerBaseUrl', 'GroupBy', 'VideoMode', 'ExcludeGroups', 'ExcludeChannels', 'CategoryRules', 'DuplicatePriority', 'DuplicateMatching', 'DuplicateAlwaysKeep', 'DuplicateAlwaysSkip'].concat(sourceFields);
             var numFields = { GuideHours: 48, FailureThreshold: 2, CheckConcurrency: 4 };
-            var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'SaveDetailsAhead', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions', 'RefreshJellyfinGuide', 'SaveRecordingSubtitles', 'CaptureStreams', 'GuideProgrammePictures', 'DuplicateCheck', 'DuplicateRequireWorking', 'DuplicateCompareSchedules'];
+            var boolFields = ['HealthChecksEnabled', 'DeepCheckWithFfmpeg', 'SaveDetailsAhead', 'TreatEndlistAsFailure', 'ExcludeFailingChannels', 'UsePlutoCategories', 'FetchAllRegions', 'RefreshJellyfinGuide', 'SaveRecordingSubtitles', 'StopHeavyTranscodes', 'CaptureStreams', 'GuideProgrammePictures', 'DuplicateCheck', 'DuplicateRequireWorking', 'DuplicateCompareSchedules'];
 
             function syncNumberOptions() { el('numberOptions').classList.toggle('ptv-off', !el('ShowChannelNumbers').checked); }
             el('ShowChannelNumbers').addEventListener('change', syncNumberOptions);
