@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/tescophil/jellyfin-plugin-plutotv/main/assets/logo.png",
     "versions": [
       {
+        "version": "1.2.35.12",
+        "changelog": "- **Channels are no longer re-encoded just because Jellyfin guesses their bit rate too high.** Live channels do not tell Jellyfin their bit rate, so it assumed 8 Mbps for 720p and 20 Mbps for 1080p. On a slower connection, or on a phone that had just come home from mobile data, every channel was then re-encoded, which kept the whole machine busy. The plugin now gives Jellyfin the real figure. Each channel is corrected the next time it is opened.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.35/pluto-tv_1.2.35.12.zip",
+        "checksum": "3ebfc14594698b460f428a1f766b6ff3",
+        "timestamp": "2027-01-01T17:28:15Z"
+      },
+      {
+        "version": "1.2.35.11",
+        "changelog": "Build for Jellyfin 10.11.x.\n\n- **Channels are no longer re-encoded just because Jellyfin guesses their bit rate too high.** Live channels do not tell Jellyfin their bit rate, so it assumed 8 Mbps for 720p and 20 Mbps for 1080p. On a slower connection, or on a phone that had just come home from mobile data, every channel was then re-encoded, which kept the whole machine busy. The plugin now gives Jellyfin the real figure. Each channel is corrected the next time it is opened.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/tescophil/jellyfin-plugin-plutotv/releases/download/v1.2.35/pluto-tv_1.2.35.11.zip",
+        "checksum": "a168550dda8c76bf0f23f6081203c9fc",
+        "timestamp": "2027-01-01T17:28:15Z"
+      },
+      {
         "version": "1.2.34.12",
         "changelog": "- **A channel that was down now comes back by itself.** While \"Sorry, this channel is temporarily unavailable\" was showing, the plugin checked the channel every 30 seconds but never noticed that it worked again, so the message stayed until you switched channel. Recordings are helped too: they carry on with the programme when the channel is back.",
         "targetAbi": "12.0.0.0",
