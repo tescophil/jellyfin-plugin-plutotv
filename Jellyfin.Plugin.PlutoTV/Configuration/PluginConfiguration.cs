@@ -67,6 +67,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public string VideoMode { get; set; } = "Copy";
 
+    /// <summary>Stop Jellyfin re-encoding a channel for a player when the server can't do it in real time, and show a message.</summary>
+    public bool StopHeavyTranscodes { get; set; } = true;
+
     /// <summary>Save the subtitles of channels that have them as an .srt file next to each recording.</summary>
     public bool SaveRecordingSubtitles { get; set; } = true;
 

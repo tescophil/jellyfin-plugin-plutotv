@@ -151,6 +151,9 @@ without breaking the feed. While a channel can't be played at all, you see its l
 temporarily unavailable" instead of a playback error; the plugin keeps trying, and the channel starts by itself when
 it is back.
 
+If Jellyfin has to transcode a channel for a player (4K in a browser, say) and the server can't do it in real time, the plugin stops
+that transcode and shows the viewer a message. Other viewers and recordings aren't affected.
+
 Every stream is repackaged this way. More in [How it works](docs/how-it-works.md#playing-a-channel).
 
 ### The three video modes
